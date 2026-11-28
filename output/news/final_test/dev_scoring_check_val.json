@@ -1,0 +1,26 @@
+{
+  "val_impressions": 431517,
+  "slots": 17400106,
+  "level1_vs_saved_val": {
+    "pop": 0.0,
+    "content": 0.0,
+    "lgbm15": 1.1918737685689962e-07,
+    "lgbm_mono": 1.191212812834408e-07,
+    "nrms_catfresh": 2.3820038475008687e-07,
+    "nrms_base": 0.0,
+    "xgb_rank": 9.5367431640625e-07,
+    "lgbm_binary": 2.980156299514647e-08,
+    "mlp": 0.0,
+    "logreg": 0.0
+  },
+  "methods_equal_saved_val_run": {
+    "M1": "single_cum_ctr",
+    "M2": "single_content_mean",
+    "M3": "hybrid_e_content_cumctr",
+    "M4": "lgbm_minilm_pop15",
+    "M5": "group_switch_auc",
+    "M6": "lgbm_minilm_cumctr_mono",
+    "M8": "nrms_catfresh_seedavg3"
+  },
+  "minutes": 8.0
+}

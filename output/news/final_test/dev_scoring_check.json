@@ -1,0 +1,98 @@
+{
+  "test_impressions": 20000,
+  "slots": 787307,
+  "minilm5_max_abs_diff": 0.0,
+  "scores_vs_stored_test": {
+    "level1/pop": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/content": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/lgbm15": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/lgbm_mono": {
+      "max_abs_diff": 0.0,
+      "pearson": 0.9999999999999999,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/nrms_catfresh": {
+      "max_abs_diff": 0.0,
+      "pearson": 0.9999999999999999,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/nrms_base": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/xgb_rank": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/lgbm_binary": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/mlp": {
+      "max_abs_diff": 0.0,
+      "pearson": 0.9999999999999999,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level1/logreg": {
+      "max_abs_diff": 0.0,
+      "pearson": 0.9999999999999999,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level2/mlp_list": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level2/xgb_rank": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level2/xgb_over_nn": {
+      "max_abs_diff": 0.0,
+      "pearson": 0.9999999999999999,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level2/linear": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level2/lgbm_rank": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    },
+    "level3/M9": {
+      "max_abs_diff": 0.0,
+      "pearson": 1.0,
+      "share_of_impressions_same_order": 1.0
+    }
+  },
+  "methods_built": [
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M8",
+    "M9"
+  ],
+  "minutes": 1.1
+}

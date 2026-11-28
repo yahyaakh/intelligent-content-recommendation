@@ -61,6 +61,34 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-26 | nrms_catfresh_seedavg3_switch | val | 0.6996 | **0.3294** | **0.3597** | **0.4208** | 16 | empty history: cum_ctr; otherwise nrms_catfresh_seedavg3 |
 | 2026-11-26 | blend_catfresh_seedavg3_m6_equal | val | **0.7005** | 0.3248 | 0.3554 | 0.4174 | 16 | 0.5 × cat + fresh seed average + 0.5 × M6, both standardised within impressions; weight fixed in advance (doc 15 recipe); empty histories 0.6125 |
 | 2026-11-26 | blend_catfresh_seedavg3_m6_equal_switch | val | 0.7003 | 0.3249 | 0.3555 | 0.4174 | 16 | empty history: cum_ctr; otherwise blend_catfresh_seedavg3_m6_equal |
+| 2026-11-26 | l1_logreg | val | 0.6662 | 0.3134 | 0.3382 | 0.3980 | 17 | stack level 1: logistic regression on 17 transformed features + missing flags + category; 20% of Nov 9-13 |
+| 2026-11-26 | l1_mlp | val | 0.6624 | 0.3035 | 0.3287 | 0.3916 | 17 | stack level 1: MLP 256-128, pointwise log loss, same inputs as logreg; 20% of Nov 9-13 |
+| 2026-11-26 | l1_xgb_rank | val | 0.6824 | 0.3246 | 0.3527 | 0.4131 | 17 | stack level 1: XGBoost rank:ndcg (GPU), 18 extended features incl. age, older_than_log, category; 20% of Nov 9-13; 896 trees |
+| 2026-11-26 | l1_lgbm_binary | val | 0.6580 | 0.3024 | 0.3262 | 0.3892 | 17 | stack level 1: LightGBM binary (pointwise), 18 extended features; 20% of Nov 9-13; 1,356 trees |
+| 2026-11-26 | l2_mlp_list | val | 0.7461 | 0.3723 | 0.4096 | 0.4672 | 18 | **LEAKY, not a valid result:** MLP stacker trained and tested on Nov 14 (5 folds by user); learns Nov 14 article clicks from other users; empty histories 0.6628 vs popularity 0.6049 |
+| 2026-11-26 | sd_l1_nrms_catfresh | val | 0.6924 | 0.3233 | 0.3520 | 0.4134 | 18 | stack by day, level 1: cat + fresh seed average (42, 1, 2), trained on Nov 9-12 for a fixed 3 epochs; fair baseline for the stack |
+| 2026-11-26 | sd_l1_nrms_base | val | 0.6449 | 0.2940 | 0.3170 | 0.3762 | 18 | stack by day, level 1: content-only neural encoder, Nov 9-12, 3 epochs |
+| 2026-11-26 | sd_l1_lgbm15 | val | 0.6707 | 0.3144 | 0.3411 | 0.4015 | 18 | stack by day, level 1: M4 settings, all Nov 9-12 impressions |
+| 2026-11-26 | sd_l1_lgbm_mono | val | 0.6744 | 0.3046 | 0.3325 | 0.3932 | 18 | stack by day, level 1: M6 settings, all Nov 9-12 impressions |
+| 2026-11-26 | sd_l1_xgb_rank | val | 0.6810 | 0.3226 | 0.3509 | 0.4108 | 18 | stack by day, level 1: doc 17 XGBoost ranker, 20% of Nov 9-12 |
+| 2026-11-26 | sd_l1_lgbm_binary | val | 0.6711 | 0.3083 | 0.3343 | 0.3957 | 18 | stack by day, level 1: doc 17 LightGBM binary, 20% of Nov 9-12 |
+| 2026-11-26 | sd_l1_mlp | val | 0.6664 | 0.3066 | 0.3307 | 0.3928 | 18 | stack by day, level 1: doc 17 MLP, 20% of Nov 9-12 |
+| 2026-11-26 | sd_l1_logreg | val | 0.6638 | 0.3137 | 0.3392 | 0.3980 | 18 | stack by day, level 1: doc 17 logistic regression, 20% of Nov 9-12 |
+| 2026-11-26 | sd_l2_mlp_list | val | 0.6899 | 0.3272 | 0.3563 | 0.4174 | 18 | stack by day, level 2: MLP 128-64 listwise stacker on 10 level-1 scores + 7 inputs, trained on Nov 13 |
+| 2026-11-26 | sd_l2_xgb_over_nn | val | 0.6877 | 0.3246 | 0.3531 | 0.4141 | 18 | stack by day, level 2: XGBoost rank:ndcg starting from the neural score (base_margin), trained on Nov 13; 2,091 rounds |
+| 2026-11-26 | sd_l2_xgb_rank | val | 0.6862 | 0.3236 | 0.3519 | 0.4128 | 18 | stack by day, level 2: XGBoost rank:ndcg stacker, trained on Nov 13; 2,039 rounds |
+| 2026-11-26 | sd_l3_mean | val | 0.6909 | 0.3275 | 0.3567 | 0.4178 | 18 | stack by day, level 3: equal mean of the 3 standardised level-2 scores; vs sd_l1_nrms_catfresh −0.0015 AUC, +0.0044 nDCG@10; empty histories 0.5878 (popularity 0.6049) |
+| 2026-11-27 | leak_ctr_otherfolds | val | 0.6561 | 0.2871 | 0.3045 | 0.3674 | 18 | **LEAK CHECK, uses Nov 14 labels:** article's Nov 14 click rate among the other 4 user folds, used as the score |
+| 2026-11-27 | leak_ctr_earlier | val | 0.6535 | 0.2835 | 0.3000 | 0.3633 | 18 | **LEAK CHECK, uses Nov 14 labels:** article's Nov 14 click rate in strictly earlier impressions (any user) |
+| 2026-11-27 | leak_mlp_article_userfold | val | 0.6726 | 0.3102 | 0.3309 | 0.3877 | 18 | **LEAKY, not a valid result:** listwise MLP stacker on article-only inputs (z_pop, impression size, cum_ctr, age, category), trained on other Nov 14 users (5 folds by user) |
+| 2026-11-27 | leak_mlp_article_day | val | 0.6007 | 0.2496 | 0.2613 | 0.3240 | 18 | leak check: the same article-only stacker trained on Nov 13 (level 1 Nov 9-12) |
+| 2026-11-27 | leak_mlp_noarticle_userfold | val | 0.7260 | 0.3551 | 0.3902 | 0.4491 | 18 | **LEAKY, not a valid result:** listwise MLP stacker without cum_ctr, age, category, trained on other Nov 14 users |
+| 2026-11-27 | leak_mlp_noarticle_day | val | 0.6988 | 0.3367 | 0.3680 | 0.4287 | 18 | the same no-article stacker trained on Nov 13 (level 1 Nov 9-12); vs sd_l1_nrms_catfresh +0.0063 AUC, +0.0153 nDCG@10; input set chosen after seeing Nov 14 results |
+| 2026-11-27 | sd_na_l2_linear | val | 0.7002 | 0.3342 | 0.3652 | 0.4258 | 19 | stack by day, no article inputs, level 2: listwise linear stacker, one weight per level-1 z-score and history group + z sd; trained on Nov 13; empty histories 0.6042 |
+| 2026-11-27 | sd_na_l2_lgbm_rank | val | 0.6969 | 0.3336 | 0.3646 | 0.4254 | 19 | stack by day, no article inputs, level 2: LightGBM lambdarank, trained on Nov 13; 385 rounds |
+| 2026-11-27 | sd_na_l2_xgb_rank | val | 0.6974 | 0.3343 | 0.3660 | 0.4263 | 19 | stack by day, no article inputs, level 2: XGBoost rank:ndcg, trained on Nov 13; 1,316 rounds |
+| 2026-11-27 | sd_na_l2_xgb_over_nn | val | 0.6972 | 0.3346 | 0.3660 | 0.4264 | 19 | stack by day, no article inputs, level 2: XGBoost from the neural score (base_margin), trained on Nov 13; 1,310 rounds |
+| 2026-11-27 | sd_na_l3_mean | val | **0.7007** | **0.3370** | **0.3689** | **0.4292** | 19 | stack by day, level 3: equal mean of the 5 no-article stackers (mlp_list = leak_mlp_noarticle_day); vs neural model trained Nov 9-12 +0.0083 AUC / +0.0159 nDCG@10; vs M8 +0.0011 / +0.0085; input set chosen on Nov 14 |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

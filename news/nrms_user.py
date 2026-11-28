@@ -31,6 +31,8 @@ Command line (repository root, GPU build of PyTorch):
     python news/nrms_user.py val <variant> <seed>   # seed check: same variant, another seed (initial weights,
                                                     # shuffling, negatives); output <variant>/seed<seed>/
     python news/nrms_user.py switch <variant>  # empty histories -> cum_ctr, others -> the variant's val scores
+    python news/nrms_user.py stackday <variant> [seed]   # stacking by day (doc 18): train Nov 9-12, fixed epochs,
+                                                         # score Nov 13 and Nov 14; output stackday/<variant>/seed<k>/
 
 Output: output/news/nrms_user/<variant>/ (base: output/news/nrms_user/); results via mind_eval.evaluate.
 '''
@@ -154,15 +156,14 @@ def popularity_input(split_values, stats=None):
     return np.nan_to_num(z, nan=0.0).astype(np.float32), stats
 
 
-def fresh_inputs(raw_of, slot_fit, slot_val):
-    """fresh variant: (n_slots, 4) float16 inputs for fit and val, standardised with the fit mean and sd;
-    NaN (cum_ctr on Nov 9) -> 0."""
-    fit_out = np.empty((int(slot_fit.sum()), len(FRESH_INPUTS)), dtype=np.float16)
-    val_out = np.empty((int(slot_val.sum()), len(FRESH_INPUTS)), dtype=np.float16)
+def fresh_inputs(raw_of, slot_fit, *slot_others):
+    """fresh variant: (n_slots, 4) float16 inputs for fit and each other slot mask, standardised with the fit mean
+    and sd; NaN (cum_ctr on Nov 9) -> 0. Returns fit, *others, stats."""
+    outs = [np.empty((int(m.sum()), len(FRESH_INPUTS)), dtype=np.float16) for m in (slot_fit, *slot_others)]
     stats = {}
     for j, (name, how) in enumerate(FRESH_INPUTS):
         raw = raw_of(name)
-        for k, (slots, out) in enumerate(((slot_fit, fit_out), (slot_val, val_out))):
+        for k, (slots, out) in enumerate(zip((slot_fit, *slot_others), outs)):
             x = raw[slots].astype(np.float32)
             x = np.log(x) if how == "log" else np.log1p(x) if how == "log1p" else x
             if k == 0:
@@ -173,7 +174,7 @@ def fresh_inputs(raw_of, slot_fit, slot_val):
     for name, st in stats.items():
         print(f"fresh input {name} ({st['transform']}): mean {st['mean']:.3f} sd {st['sd']:.3f}, "
               f"NaN share fit {st['nan_share']:.1%}")
-    return fit_out, val_out, stats
+    return (*outs, stats)
 
 
 def load_splits(cfg):
@@ -512,6 +513,55 @@ def run_val(variant, seed=SEED):
     print(f"done in {info['minutes']} min; M2 content alone 0.6319, base 0.6531, Hybrid E 0.6603, M6 0.6750 (val AUC)")
 
 
+STACK_FIT_END = np.datetime64("2019-11-13")       # stacking by day (doc 18): fit Nov 9-12
+STACK_DAYS = {"d13": np.datetime64("2019-11-13"), "d14": np.datetime64("2019-11-14")}
+
+
+def run_stackday(variant, seed=SEED):
+    """Stacking by day (doc 18): train on Nov 9-12 only, for the variant's fixed number of epochs (no epoch choice;
+    the last epoch is used), and score every Nov 13 candidate (level-2 training day) and every Nov 14 candidate
+    (level-2 test day). The per-epoch monitor is a fixed sample of Nov 13 (never Nov 14)."""
+    cfg = VARIANTS[variant]
+    assert not cfg["no9"] and (cfg["fresh"] or not cfg["pop"]), "stackday supports fresh or no-popularity variants"
+    folder = OUT / "stackday" / variant / f"seed{seed}"
+    if (folder / "info.json").exists():
+        sys.exit(f"{folder / 'info.json'} exists; not overwritten")
+    folder.mkdir(parents=True, exist_ok=True)
+    start = time.time()
+    train_all = me.load_impressions("train")
+    day = train_all.times.astype("datetime64[D]")
+    masks = {"fit": train_all.times < STACK_FIT_END, **{k: day == d for k, d in STACK_DAYS.items()}}
+    sizes = train_all.sizes
+    data = {k: npr.subset(train_all, m, k) for k, m in masks.items()}
+    del train_all
+    keep = np.zeros(data["d13"].n_impressions, dtype=bool)
+    keep[np.random.default_rng(VAL_SAMPLE_SEED).choice(len(keep), VAL_SAMPLE, replace=False)] = True
+    sample = npr.subset(data["d13"], keep, "d13_sample")
+    print({k: v.n_impressions for k, v in data.items()}, flush=True)
+    pops = {"fit": None, "val_sample": None, "d13": None, "d14": None, "stats": None}
+    if cfg["fresh"]:
+        slots = {k: np.repeat(m, sizes) for k, m in masks.items()}
+        pops["fit"], pops["d13"], pops["d14"], pops["stats"] = fresh_inputs(
+            lambda n: np.load(FEATURES / f"{n}_train.npy", mmap_mode="r"), slots["fit"], slots["d13"], slots["d14"])
+        pops["val_sample"] = pops["d13"][np.repeat(keep, data["d13"].sizes)]
+    vectors, row_of = load_embeddings()
+    table, lookup = article_table(vectors), row_of + 1
+    cat_rows = category_rows(len(table), row_of) if cfg["cat"] else None
+    pos, imp = click_samples(data["fit"])
+    model = new_model(table, cfg, seed, cat_rows)
+    history = train(model, table, lookup, data["fit"], pos, imp, sample, cfg, pops, folder, seed)
+    for k in STACK_DAYS:
+        scores = score(model, table, lookup, data[k], pops[k])
+        np.save(folder / f"scores_{k}.npy", scores)
+        res = me.evaluate(data[k], scores, save=False, verbose=False)
+        print(f"{k}: AUC {res['AUC']:.4f} nDCG@10 {res['nDCG@10']:.4f}", flush=True)
+    info = {"variant": variant, "seed": seed, "fit": "Nov 9-12", "epochs": cfg["epochs"], "epoch_used": cfg["epochs"],
+            "settings": cfg, "history": history, "popularity_input": pops["stats"], "clicks": int(len(pos)),
+            "minutes": round((time.time() - start) / 60, 1)}
+    (folder / "info.json").write_text(json.dumps(info, indent=2, default=str), encoding="utf-8")
+    print(f"done in {info['minutes']} min")
+
+
 def run_switch(variant):
     """Empty history -> popularity (cum_ctr), every other impression -> the variant's saved val scores.
 
@@ -552,9 +602,11 @@ def run_switch(variant):
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     variant = sys.argv[2] if len(sys.argv) > 2 else ("base" if mode == "check" else "")
-    if mode not in ("check", "val", "switch") or variant not in VARIANTS:
+    if mode not in ("check", "val", "switch", "stackday") or variant not in VARIANTS:
         sys.exit(__doc__)
-    if mode == "val" and len(sys.argv) > 3:
+    if mode == "stackday":
+        run_stackday(variant, int(sys.argv[3]) if len(sys.argv) > 3 else SEED)
+    elif mode == "val" and len(sys.argv) > 3:
         run_val(variant, int(sys.argv[3]))
     else:
         {"check": run_check, "val": run_val, "switch": run_switch}[mode](variant)

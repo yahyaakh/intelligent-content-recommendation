@@ -1,0 +1,66 @@
+{
+  "level3_vs_uploaded_test": {
+    "max_abs_diff": 1.0343891233205795,
+    "pearson": 0.9997145262340946,
+    "share_of_impressions_same_order": 0.333114272541714
+  },
+  "level1": {
+    "pop": {},
+    "content": {},
+    "lgbm15": {
+      "output/news/lgbm_minilm_pop15.txt": "b0b91245f95f2cc5449463abd55fc48d61af0bb795f4c4dfe59defdb8fb7277c"
+    },
+    "lgbm_mono": {
+      "output/news/lgbm_newuser/minilm_cumctr_mono.txt": "e0ef82a66626dc6684062dfd931e49d407a009ad50bbf796df5e4e9ac3128210"
+    },
+    "nrms_catfresh": {
+      "output/news/nrms_user/pop_pos_neg8_cscale_cat_fresh/epoch3.pt": "a82b6eb07a96b35604ee1d5e8b255e2f61c1740e15d8b0bc34656457ea92109c",
+      "output/news/nrms_user/pop_pos_neg8_cscale_cat_fresh/seed1/epoch3.pt": "fb0c852637caffa91df4227efbbeb7c9af92d043250fe76c8d0e027f00385c70",
+      "output/news/nrms_user/pop_pos_neg8_cscale_cat_fresh/seed2/epoch3.pt": "704313283a5918b5eaedde190467cc64c9aec07bab5703dc4f2914fbcc070127"
+    },
+    "nrms_base": {
+      "output/news/nrms_user/epoch3.pt": "d836e220b4bfb1daa17fc97d475a64dbefc9fb5c643cbc65b9c028dc2674b7d0"
+    },
+    "xgb_rank": {
+      "output/news/stack/level1/xgb_rank/model.json": "b23f3f776d6b852d17bdf5ef081584382c317537e8894f4ebfbfba0a99387a37"
+    },
+    "lgbm_binary": {
+      "output/news/stack/level1/lgbm_binary/model.txt": "b9f9a6bc1e57a9f62c9065dc0b5e5905e3fdcebba4d229235d71154075c2119c"
+    },
+    "mlp": {
+      "output/news/stack_lb/nn_refit/mlp.pt": "119072ccedbc6e095dbca7602c539b7c343f393465a5c1d99d8363a5d81a2a20"
+    },
+    "logreg": {
+      "output/news/stack_lb/nn_refit/logreg.pt": "fd1f6e6afc72d3126d96357373b61e7863a5188d707cf4d3a7ab6a205a55a4ea"
+    }
+  },
+  "level2": {
+    "mlp_list": {
+      "output/news/stack_lb/frozen/mlp_list/model.pt": "f435bace3c7bd3e54d4b40ec09c74bd50094659e31fb3a2a8dec9410f1b9ee10"
+    },
+    "xgb_rank": {
+      "output/news/stack_lb/frozen/xgb_rank/model.json": "2807c9b66a5a23186c9556d042cec211c1c29e88fee8e72220cdb48386f16a81"
+    },
+    "xgb_over_nn": {
+      "output/news/stack_lb/frozen/xgb_over_nn/model.json": "d317169c6e3c81a3f5da1a23c2eab481eed62ae46e86edaad0684d9898417c0b"
+    },
+    "linear": {
+      "output/news/stack_lb/frozen/linear/model.pt": "11eafb193165862fea53e8be5b56d0ecc748091296a64a15e25fc9eeaea1fb3e"
+    },
+    "lgbm_rank": {
+      "output/news/stack_lb/frozen/lgbm_rank/model.txt": "5886c5a446c92392cbffeee4d43f0c656628834b0166e21add272fa3de2f8b31"
+    }
+  },
+  "code": {
+    "news/stack_freeze.py": "798644cf6f2efb992283c07ed3425a8164fadda22f4c4574c909365fec544635",
+    "news/stack_noarticle_lb.py": "57879d239e1733e82e7f0f09b1f2e6eda72ec0609d7eddd7c873877436c97915",
+    "news/stack_noarticle.py": "fe14abb82265ec13a10d07c346fb92328207b03c288cb3be090e2910139ad0a4",
+    "news/stack_leaderboard.py": "10bce0a881bc0ed0ca05a1b9f46cd76b3d418372837033b3ce0ae24856382cd7",
+    "news/stack_level1.py": "0a91cee8aec459d40698e7f938d1a504c02aa3132c0171b01568dd083533a222",
+    "news/stack_level2.py": "7dcd93bc566e41b85b759cce660374e724107eeddc367113a28b2c8efa218d01",
+    "news/leak_check.py": "98702a0156c4ec03391a110f8113b3a5e1a4197cbb6c729cc1e72cb2d5eed72e",
+    "news/leaderboard_submit.py": "2fc40dd23f8ca6dcf02505e4d7bb18dd300044130911aab73119755fdcba2306",
+    "news/nrms_user.py": "3d23674f0384aa13ee1ac0b962245e03947ade451ce518b5c3a79ce1c2b1e5a2",
+    "news/ensemble_val.py": "0f1c930761dadac4fe4e582845d447010b0241b77c98ffd561afff82745aef84"
+  }
+}
