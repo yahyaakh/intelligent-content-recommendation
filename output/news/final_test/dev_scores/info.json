@@ -1,0 +1,32 @@
+{
+  "split": "dev",
+  "impressions": 376471,
+  "slots": 14085557,
+  "files": [
+    "M1.npy",
+    "M2.npy",
+    "M3.npy",
+    "M4.npy",
+    "M5.npy",
+    "M6.npy",
+    "M8.npy",
+    "M9.npy",
+    "level1_content.npy",
+    "level1_lgbm15.npy",
+    "level1_lgbm_binary.npy",
+    "level1_lgbm_mono.npy",
+    "level1_logreg.npy",
+    "level1_mlp.npy",
+    "level1_nrms_base.npy",
+    "level1_nrms_catfresh.npy",
+    "level1_pop.npy",
+    "level1_xgb_rank.npy",
+    "level2_lgbm_rank.npy",
+    "level2_linear.npy",
+    "level2_mlp_list.npy",
+    "level2_xgb_over_nn.npy",
+    "level2_xgb_rank.npy"
+  ],
+  "minutes": 5.4,
+  "note": "scores only; no label was read and nothing was evaluated"
+}

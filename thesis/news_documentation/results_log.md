@@ -89,6 +89,14 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-27 | sd_na_l2_xgb_rank | val | 0.6974 | 0.3343 | 0.3660 | 0.4263 | 19 | stack by day, no article inputs, level 2: XGBoost rank:ndcg, trained on Nov 13; 1,316 rounds |
 | 2026-11-27 | sd_na_l2_xgb_over_nn | val | 0.6972 | 0.3346 | 0.3660 | 0.4264 | 19 | stack by day, no article inputs, level 2: XGBoost from the neural score (base_margin), trained on Nov 13; 1,310 rounds |
 | 2026-11-27 | sd_na_l3_mean | val | **0.7007** | **0.3370** | **0.3689** | **0.4292** | 19 | stack by day, level 3: equal mean of the 5 no-article stackers (mlp_list = leak_mlp_noarticle_day); vs neural model trained Nov 9-12 +0.0083 AUC / +0.0159 nDCG@10; vs M8 +0.0011 / +0.0085; input set chosen on Nov 14 |
+| 2026-11-28 | M1 | final | 0.6294 | 0.2870 | 0.3137 | 0.3730 | 20 | popularity (cum_ctr); empty histories 0.6233 |
+| 2026-11-28 | M2 | final | 0.6350 | 0.3076 | 0.3352 | 0.3947 | 20 | content alone; empty histories 0.5005 |
+| 2026-11-28 | M3 | final | 0.6732 | 0.3192 | 0.3528 | 0.4135 | 20 | Hybrid E, alpha 0 / 0.3 / 0.4 / 0.5; H1 confirmed (+0.0438 over M1) |
+| 2026-11-28 | M4 | final | 0.6821 | 0.3353 | 0.3723 | 0.4313 | 20 | LightGBM 15 features, Nov 9-13; H4 confirmed (empty histories −0.0196 vs M1) |
+| 2026-11-28 | M5 | final | 0.6847 | 0.3335 | 0.3701 | 0.4293 | 20 | per-group switch; H5 rejected (beats M6 by 0.0045) |
+| 2026-11-28 | M6 | final | 0.6803 | 0.3350 | 0.3714 | 0.4300 | 20 | LightGBM 5 MiniLM + monotone cum_ctr; H2 rejected (−0.0018 vs M4), H3 rejected (empty histories −0.0089 vs M1) |
+| 2026-11-28 | M8 | final | 0.6853 | 0.3382 | 0.3738 | 0.4359 | 20 | neural seed average; H7 confirmed (+0.0050 over M6), H9 rejected (empty histories −0.0189 vs M1) |
+| 2026-11-28 | M9 | final | **0.6970** | **0.3468** | **0.3847** | **0.4463** | 20 | no-article stack (frozen); H8 confirmed (+0.0117 over M8); best on every metric |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

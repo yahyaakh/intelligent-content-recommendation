@@ -1,0 +1,115 @@
+{
+  "split": "dev (Nov 15), evaluated as results/final/",
+  "impressions_evaluated": 376471,
+  "impressions_per_group": {
+    "0": 11270,
+    "1-3": 27173,
+    "4-10": 85048,
+    ">10": 252980
+  },
+  "alpha": 0.005555555555555556,
+  "z_bonferroni": 2.7729212946086634,
+  "margin": 0.005,
+  "methods": {
+    "M1": {
+      "name": "M1",
+      "split": "final",
+      "AUC": 0.6294096275461503,
+      "MRR": 0.2870012845900497,
+      "nDCG@5": 0.313732118202762,
+      "nDCG@10": 0.3729702538982814,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:26:12",
+      "notes": "final test (dev, Nov 15): M1 popularity (cum_ctr)"
+    },
+    "M2": {
+      "name": "M2",
+      "split": "final",
+      "AUC": 0.6350279320861001,
+      "MRR": 0.3076263474160755,
+      "nDCG@5": 0.3351937257228513,
+      "nDCG@10": 0.39470203762462835,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:26:29",
+      "notes": "final test (dev, Nov 15): M2 content alone"
+    },
+    "M3": {
+      "name": "M3",
+      "split": "final",
+      "AUC": 0.6731658174972306,
+      "MRR": 0.31923165874564935,
+      "nDCG@5": 0.3528385392611358,
+      "nDCG@10": 0.4135218962506646,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:26:47",
+      "notes": "final test (dev, Nov 15): M3 Hybrid E"
+    },
+    "M4": {
+      "name": "M4",
+      "split": "final",
+      "AUC": 0.6820738749400415,
+      "MRR": 0.33526839706101363,
+      "nDCG@5": 0.3722881320206811,
+      "nDCG@10": 0.43125412726354695,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:27:05",
+      "notes": "final test (dev, Nov 15): M4 LightGBM, 15 features"
+    },
+    "M5": {
+      "name": "M5",
+      "split": "final",
+      "AUC": 0.6847330487785964,
+      "MRR": 0.33345904620789435,
+      "nDCG@5": 0.3700736010220441,
+      "nDCG@10": 0.42934194524139185,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:27:22",
+      "notes": "final test (dev, Nov 15): M5 per-group switch"
+    },
+    "M6": {
+      "name": "M6",
+      "split": "final",
+      "AUC": 0.6802614304712413,
+      "MRR": 0.33501101985835974,
+      "nDCG@5": 0.37143827717944855,
+      "nDCG@10": 0.43003924655247244,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:27:38",
+      "notes": "final test (dev, Nov 15): M6 LightGBM, 5 MiniLM + monotone cum_ctr"
+    },
+    "M8": {
+      "name": "M8",
+      "split": "final",
+      "AUC": 0.6852942078225346,
+      "MRR": 0.33818183663961865,
+      "nDCG@5": 0.3738149040372904,
+      "nDCG@10": 0.4359250659893557,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:27:55",
+      "notes": "final test (dev, Nov 15): M8 neural seed average"
+    },
+    "M9": {
+      "name": "M9",
+      "split": "final",
+      "AUC": 0.6970166446242455,
+      "MRR": 0.34684526936487725,
+      "nDCG@5": 0.38474264600454283,
+      "nDCG@10": 0.4463270353993135,
+      "n_impressions": 376471,
+      "date": "2026-11-28T18:28:12",
+      "notes": "final test (dev, Nov 15): M9 no-article stack"
+    }
+  },
+  "hypotheses": {
+    "H1": true,
+    "H2": false,
+    "H3": false,
+    "H4": true,
+    "H5": false,
+    "H6": false,
+    "H7": true,
+    "H8": true,
+    "H9": false
+  },
+  "minutes": 2.5
+}
