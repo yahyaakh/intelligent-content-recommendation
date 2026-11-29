@@ -114,6 +114,13 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-29 | llm_r3_k10_fusion | val_llm_halfB | 0.6679 | 0.3088 | 0.3354 | 0.3967 | 22 | rank fusion with M9, w = 0.7 chosen on half A |
 | 2026-11-29 | llm_r3_k20 | val_llm | 0.6476 | 0.2955 | 0.3113 | 0.3738 | 22 | DeepSeek reranks M9's top 20, prompt r3; −0.0112 AUC vs K = 10 (p = 2e-9) |
 | 2026-11-29 | llm_r3_k20_fusion | val_llm_halfB | 0.6715 | 0.3130 | 0.3407 | 0.4014 | 22 | rank fusion with M9, w = 0.4 chosen on half A; +0.0037 AUC vs M9 (p = 0.25) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro | val_llm | 0.6606 | 0.3097 | 0.3282 | 0.3968 | 22 | MiMo V2.6 Pro reranks M9's top 10, prompt r3; vs M9 +0.0004 AUC (p = 0.41); vs DeepSeek r3 +0.0076 nDCG@10 (p = 0.043) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6680 | 0.3133 | 0.3417 | 0.4010 | 22 | rank fusion with M9, w = 0.6 chosen on half A; +0.0002 AUC vs M9 (p = 0.93) |
+| 2026-11-29 | sdft_add_l3_mean | val_llm | 0.6569 | 0.3175 | 0.3428 | 0.4009 | 22 | fine-tuned stack (doc 21) on the LLM sample; M9 0.6602 there |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_on-sdft | val_llm | 0.6597 | 0.3084 | 0.3290 | 0.3932 | 22 | MiMo reranks the fine-tuned stack's top 10, r3; vs its base +0.0028 AUC (p = 0.82) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_on-sdft_fusion | val_llm_halfB | 0.6696 | 0.3194 | 0.3458 | 0.4032 | 22 | fusion with the fine-tuned stack, w = 0.6 chosen on half A; +0.0039 AUC vs base (p = 0.061) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_think | val_llm | 0.6577 | 0.3068 | 0.3280 | 0.3949 | 22 | MiMo with reasoning on, r3, M9's top 10; vs reasoning off −0.0029 AUC (p = 0.93); $1.76 per 2,000 |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_think_fusion | val_llm_halfB | 0.6659 | 0.3097 | 0.3392 | 0.3988 | 22 | fusion with M9, w = 0.7 chosen on half A; −0.0019 AUC vs M9 (p = 0.96) |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

@@ -16,6 +16,11 @@ L3 of doc 22: an LLM reranks the top K of M9's ranking in each impression of the
     Model         deepseek-v4.1-flash through Ollama cloud (localhost:11434), temperature 0, JSON schema.
                   Another model: set the environment variable LLM_RERANK_MODEL (e.g. kimi-k3.1-pro:cloud);
                   its cache file has its own name and its result names get the suffix _<model>.
+                  Reasoning: set LLM_RERANK_THINK=on (or a level such as low/medium/high); cache and result names
+                  get the suffix _think (or _think-<level>), and the reasoning text is stored with each answer.
+    Other base     LLM_RERANK_BASE=sdft reranks the top K of the stack with the fine-tuned MiniLM (doc 21,
+                   sdft_add_l3_mean, day split) instead of M9; cache and result names get the suffix _on-sdft,
+                   and reports compare with that base, with M1 and with M9.
     Cache          output/news/llm_rerank/<model>_<prompt>_k<K>.jsonl, one line per impression; a run only
                    calls the impressions that are not in the cache, and nothing is overwritten.
 
@@ -44,10 +49,19 @@ from llm_labels import read_articles    # noqa: E402
 
 OUT = me.ROOT / "output" / "news" / "llm_rerank"
 M9_SCORES = me.ROOT / "output" / "news" / "stack_day" / "level2_noarticle" / "level3" / "mean_d14.npy"
+# Base ranking whose top K the LLM reranks: day-split Nov 14 scores, same order as npr.load_val().
+BASES = {"m9": (M9_SCORES, "sd_na_l3_mean", "M9 design (doc 19/20)"),
+         "sdft": (me.ROOT / "output" / "news" / "stack_ft" / "day" / "add" / "level3" / "scores_d14.npy",
+                  "sdft_add_l3_mean", "stack + fine-tuned MiniLM (doc 21)")}
+BASE = os.environ.get("LLM_RERANK_BASE", "m9")             # another base: set LLM_RERANK_BASE=sdft
+BASE_SCORES, BASE_NAME, BASE_NOTE = BASES[BASE]
+BASE_TAG = "" if BASE == "m9" else f"_on-{BASE}"
 OLLAMA = "http://localhost:11434/api/chat"
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
 MODEL = os.environ.get("LLM_RERANK_MODEL", DEFAULT_MODEL)  # another model: set LLM_RERANK_MODEL=<name>:cloud
-TAG = "" if MODEL == DEFAULT_MODEL else "_" + MODEL.split(":")[0]   # result names of other models get a suffix
+THINK = os.environ.get("LLM_RERANK_THINK", "")             # reasoning: "" = off (default), "on", or a level ("low", ...)
+THINK_TAG = "" if not THINK else ("_think" if THINK == "on" else f"_think-{THINK}")
+TAG = ("" if MODEL == DEFAULT_MODEL else "_" + MODEL.split(":")[0]) + THINK_TAG + BASE_TAG   # result-name suffix
 PRICE = {"deepseek-v4.1-flash:cloud": (0.30, 1.20),       # $ per 1M input / output tokens, listed peak price
          "kimi-k3.1-pro:cloud": (2.00, 10.00),             # ollama.com/library/kimi-k3.1-pro, checked 2026-11-29
          "mimo-v2.6-pro:cloud": (0.435, 0.87)}             # ollama.com/pricing, checked 2026-11-29
@@ -68,7 +82,7 @@ def load():
     train = me.load_impressions("train")
     vmask = npr.val_mask(train)
     val = npr.subset(train, vmask, "val")
-    m9 = np.load(M9_SCORES).astype(np.float64)
+    m9 = np.load(BASE_SCORES).astype(np.float64)              # the base ranking (M9 unless LLM_RERANK_BASE is set)
     assert len(m9) == val.n_candidates
     sample = npr.load_sample("val_llm")
     keep = np.isin(val.ids, sample.ids)
@@ -149,16 +163,19 @@ def schema(n):
 
 
 def call(user, n):
-    payload = {"model": MODEL, "stream": False, "format": schema(n), "think": False, "keep_alive": "30m",
+    think = False if not THINK else (True if THINK == "on" else THINK)
+    payload = {"model": MODEL, "stream": False, "format": schema(n), "think": think, "keep_alive": "30m",
                "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
                "options": {"temperature": 0, "seed": SEED, "num_ctx": 8192}}
     t0 = time.time()
     r = requests.post(OLLAMA, json=payload, timeout=600)
     r.raise_for_status()
     out = r.json()
-    return out["message"]["content"], {"wall_seconds": round(time.time() - t0, 3),
-                                       "prompt_tokens": out.get("prompt_eval_count", 0),
-                                       "output_tokens": out.get("eval_count", 0)}
+    stats = {"wall_seconds": round(time.time() - t0, 3), "prompt_tokens": out.get("prompt_eval_count", 0),
+             "output_tokens": out.get("eval_count", 0)}
+    if THINK:
+        stats["thinking"] = out["message"].get("thinking", "")
+    return out["message"]["content"], stats
 
 
 def parse(raw, n):
@@ -185,7 +202,7 @@ def parse(raw, n):
 
 # ---------------------------------------------------------------------------------------------------- runs
 def cache_path(prompt, k):
-    return OUT / f"{MODEL.replace(':', '_')}_{prompt}_k{k}.jsonl"
+    return OUT / f"{MODEL.replace(':', '_')}_{prompt}_k{k}{THINK_TAG}{BASE_TAG}.jsonl"
 
 
 def read_cache(path):
@@ -262,17 +279,19 @@ def report(prompt, k, rows=None, tag=None):
     stats = pd.DataFrame([cache[int(data.ids[i])] for i in rows])
     print(f"{len(rows)} impressions; answers: {stats['status'].value_counts().to_dict()}")
     res = {"m1": me.evaluate(sub, m1_sub, name="m1_cum_ctr", notes="M1 popularity on the sample"),
-           "m9": me.evaluate(sub, m9_sub, name="sd_na_l3_mean", notes="M9 design on the sample"),
-           "llm": me.evaluate(sub, llm_sub, name=name, notes=f"{MODEL} reranks M9's top {k}, prompt {prompt}")}
-    per = {"M1": me.per_impression_metrics(sub, m1_sub), "M9": me.per_impression_metrics(sub, m9_sub),
+           "m9": me.evaluate(sub, m9_sub, name=BASE_NAME, notes=f"{BASE_NOTE} on the sample"),
+           "llm": me.evaluate(sub, llm_sub, name=name, notes=f"{MODEL} reranks the top {k} of {BASE_NAME}, "
+                              f"prompt {prompt}" + (f", reasoning {THINK}" if THINK else ""))}
+    per = {"M1": me.per_impression_metrics(sub, m1_sub), "Base": me.per_impression_metrics(sub, m9_sub),
            "LLM": me.per_impression_metrics(sub, llm_sub)}
-    g = npr.history_group(per["M9"]["history_len"])
+    print(f"base: {BASE_NAME}")
+    g = npr.history_group(per["Base"]["history_len"])
     table = pd.DataFrame({grp: {"n": int((g == grp).sum()),
                                 **{f"{m} {met}": per[m][met][g == grp].mean() for met in ("AUC", "nDCG@10")
                                    for m in per}} for grp in npr.GROUPS}).T
     print("by history group:\n" + table.to_string(float_format="%.4f"))
     if tag is None:                                            # full runs: paired tests, saved next to the answers
-        for other in ("sd_na_l3_mean", "m1_cum_ctr"):
+        for other in (BASE_NAME, "m1_cum_ctr") + (("sd_na_l3_mean",) if BASE != "m9" else ()):
             for metric in ("AUC", "nDCG@10"):
                 c = npr.compare("val_llm", name, other, metric)
                 c.to_csv(OUT / f"compare_{name}_vs_{other}_{metric.replace('@', '')}.csv", index=False)
@@ -331,19 +350,20 @@ def fusion(prompt, k):
         out[label] = {"rows": rows, "sub": sub, "m9": m9_sub, "grid": pd.DataFrame(res).T}
     grid_a = out["A"]["grid"]
     w_best = float(grid_a["AUC"].idxmax())
-    print(f"{prompt} K={k}: weight grid on half A (w = 0 is M9, w = 1 is the LLM alone)\n" + grid_a.to_string(float_format="%.4f"))
+    print(f"{prompt} K={k}: weight grid on half A (w = 0 is {BASE_NAME}, w = 1 is the LLM alone)\n" + grid_a.to_string(float_format="%.4f"))
     print(f"chosen on A: w = {w_best}")
     b = out["B"]
     name = f"llm_{prompt}_k{k}{TAG}_fusion"
-    me.evaluate(b["sub"], b["m9"], name="sd_na_l3_mean", notes="M9 design, half B of val_llm")
+    me.evaluate(b["sub"], b["m9"], name=BASE_NAME, notes=f"{BASE_NOTE}, half B of val_llm")
     me.evaluate(b["sub"], fused_scores(data, m9, cache, b["rows"], w_best), name=name,
-                notes=f"rank fusion with M9, w = {w_best} chosen on half A")
+                notes=f"rank fusion with {BASE_NAME}, w = {w_best} chosen on half A")
     me.evaluate(b["sub"], fused_scores(data, m9, cache, b["rows"], 1.0), name=f"llm_{prompt}_k{k}{TAG}",
-                notes="LLM order alone on M9's top K, half B")
+                notes=f"LLM order alone on the top K of {BASE_NAME}, half B")
     print("half B grid (for the record, not for choosing)\n" + b["grid"].to_string(float_format="%.4f"))
-    for metric in ("AUC", "nDCG@10"):
-        c = npr.compare(b["sub"].split, name, "sd_na_l3_mean", metric)
-        c.to_csv(OUT / f"compare_{name}_halfB_vs_m9_{metric.replace('@', '')}.csv", index=False)
+    for other, short in ((BASE_NAME, BASE),) + ((("sd_na_l3_mean", "m9"),) if BASE != "m9" else ()):
+        for metric in ("AUC", "nDCG@10"):
+            c = npr.compare(b["sub"].split, name, other, metric)
+            c.to_csv(OUT / f"compare_{name}_halfB_vs_{short}_{metric.replace('@', '')}.csv", index=False)
     info = {"prompt": prompt, "k": k, "w_chosen_on_A": w_best, "seed": FUSION_SEED,
             "grid_A": grid_a.to_dict(), "grid_B": b["grid"].to_dict()}
     (OUT / f"fusion_{prompt}_k{k}{TAG}.json").write_text(json.dumps(info, indent=2), encoding="utf-8")

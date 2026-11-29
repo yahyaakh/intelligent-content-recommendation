@@ -374,3 +374,72 @@ The pilot's accuracy numbers (20 impressions) are too few to read and are not re
 - **Setting carried forward:** r3 at K = 10 (better AUC and nDCG@10 alone). The K = 20 fusion result is kept as a candidate for the pre-registration only if a second model shows the same pattern.
 
 **Second model.** Kimi K3.1 Pro was piloted (20 / 20 ok, 3.3 s per call) and dropped on cost: $5.03 per 2,000 impressions at $2.00 / $10.00 per 1M tokens. MiMo V2.6 Pro (Xiaomi, 1.02T parameters, 42B active; $0.435 / $0.87 per 1M tokens) was piloted instead: 20 / 20 ok, 1,011 / 34 tokens per impression, 2.6 seconds per call, $0.94 per 2,000. Its full run (r3, K = 10) is in progress; it will be compared paired with DeepSeek r3 K = 10, M9 and M1, then fused with M9. The pilots' accuracy (20 impressions) is not reported. Script: the model is set with the environment variable `LLM_RERANK_MODEL`; result names of models other than DeepSeek get the suffix `_<model>`.
+
+**Second model, full run (r3, K = 10, MiMo V2.6 Pro):** 2,000 / 2,000 answers "ok"; 951 input / 32 output tokens per impression, $0.88 per 2,000, 2.7 seconds per call.
+
+| Run | AUC | MRR | nDCG@5 | nDCG@10 |
+|---|---|---|---|---|
+| M1 (`cum_ctr`) | 0.6002 | 0.2628 | 0.2735 | 0.3358 |
+| M9 (`sd_na_l3_mean`) | 0.6602 | **0.3172** | **0.3384** | **0.4032** |
+| DeepSeek V4.1 Flash, r3 K = 10 | 0.6588 | 0.3003 | 0.3219 | 0.3892 |
+| MiMo V2.6 Pro, r3 K = 10 | **0.6606** | 0.3097 | 0.3282 | 0.3968 |
+
+| Group | M1 AUC | M9 AUC | DeepSeek AUC | MiMo AUC |
+|---|---|---|---|---|
+| 0 | 0.6197 | 0.5994 | 0.6148 | 0.6147 |
+| 1–3 | 0.5942 | 0.6478 | 0.6479 | 0.6550 |
+| 4–10 | 0.5854 | 0.6688 | 0.6709 | 0.6693 |
+| >10 | 0.6016 | 0.7248 | 0.7015 | 0.7033 |
+
+- **MiMo against M9:** AUC +0.0004 (CI −0.0082 to 0.0089, p = 0.41), nDCG@10 −0.0065 (CI −0.0145 to 0.0016, p = 0.10). The first LLM order that is level with M9 on both metrics; it still loses for >10 histories (AUC −0.0216, p = 0.003; nDCG@10 −0.0216, p = 0.003).
+- **MiMo against DeepSeek (same prompt, K and shown order):** AUC +0.0018 (CI −0.0040 to 0.0076, p = 0.36), nDCG@10 +0.0076 (CI +0.0016 to +0.0136, p = 0.043). The larger model ranks the top of the list somewhat better (>10 group nDCG@10 +0.0178, p = 0.018) but does not separate clicks from non-clicks better overall.
+- **MiMo against M1:** AUC +0.0604 (p = 4e-21); level for empty histories (−0.0050, p = 0.75), like DeepSeek r3.
+- **Fusion with M9:** w = 0.6 chosen on half A (half-A AUC 0.6572 against 0.6526 at w = 0); half B AUC 0.6680 against M9 0.6678 (+0.0002, p = 0.93), nDCG@10 0.4010 against 0.4064 (−0.0054, p = 0.41). No gain: the half-A gain did not carry over to half B.
+- **Reading:** a stronger model at similar cost closes the gap to M9 when used alone, but neither model adds information that M9 lacks: no fusion beats M9 on half B (r1–r3 at K = 10, r3 at K = 20, MiMo r3 at K = 10). For the pre-registration (§4), the honest LLM hypotheses are therefore equivalence-type ("LLM r3 K = 10 is not worse than M9 by more than a margin") and "LLM r3 ≥ M1 for empty histories", not "LLM beats M9".
+- **Not yet run:** one run with reasoning on (§3, run order step 4).
+
+## 13. Second base ranking: the stack with the fine-tuned MiniLM (set-up, written 2026-11-29 before the run was scored)
+
+- **Why:** M9 is the pre-registered, tested model (doc 20), but the strongest model found since is the stack with the fine-tuned MiniLM (`sdft_add_l3_mean`, doc 21: val AUC 0.7020 against 0.7007; leaderboard 0.7053). To answer "would the LLM help the strongest model?", the best LLM setting is also run on its top 10.
+- **Scores:** `output/news/stack_ft/day/add/level3/scores_d14.npy` (day split: level 1 Nov 9–12, level 2 trained on Nov 13), checked to reproduce AUC 0.7020 on all of Nov 14.
+- **On the 2,000 `val_llm` impressions:** AUC 0.6569 against M9's 0.6602 (the sample is stratified by history group, so it weights empty and short histories far more than Nov 14 does). Its top 10 equals M9's top 10 as a set in 702 of 2,000 impressions; mean overlap 0.88.
+- **Setting:** MiMo V2.6 Pro, r3, K = 10, reasoning off: the best LLM setting on M9 (§12). Same shown-order rule, report and fusion; compared with its own base, with M9 and with M1. Script: `LLM_RERANK_BASE=sdft`; names get the suffix `_on-sdft`.
+
+**Results (MiMo V2.6 Pro, r3, K = 10, on the fine-tuned stack's top 10):** 1,999 answers "ok", 1 "repaired"; 945 / 32 tokens per impression, $0.88 per 2,000, 2.6 seconds per call.
+
+| Run | AUC | MRR | nDCG@5 | nDCG@10 |
+|---|---|---|---|---|
+| M1 (`cum_ctr`) | 0.6002 | 0.2628 | 0.2735 | 0.3358 |
+| M9 (`sd_na_l3_mean`) | **0.6602** | 0.3172 | 0.3384 | **0.4032** |
+| Fine-tuned stack (`sdft_add_l3_mean`) | 0.6569 | **0.3175** | **0.3428** | 0.4009 |
+| MiMo on the fine-tuned stack | 0.6597 | 0.3084 | 0.3290 | 0.3932 |
+| MiMo on M9 (§12) | 0.6606 | 0.3097 | 0.3282 | 0.3968 |
+
+| Group | M1 AUC | Fine-tuned stack AUC | MiMo on it AUC |
+|---|---|---|---|
+| 0 | 0.6197 | 0.5830 | 0.6137 |
+| 1–3 | 0.5942 | 0.6607 | 0.6539 |
+| 4–10 | 0.5854 | 0.6671 | 0.6708 |
+| >10 | 0.6016 | 0.7167 | 0.7003 |
+
+- **MiMo against its base:** AUC +0.0028 (CI −0.0064 to 0.0120, p = 0.82), nDCG@10 −0.0077 (CI −0.0162 to 0.0008, p = 0.13): level overall, as on M9. By group: better for empty histories (AUC +0.0306, CI +0.0100 to +0.0512, p = 0.017), worse for >10 histories (AUC −0.0164, p = 0.014; nDCG@10 −0.0225, p = 0.003).
+- **Against M9:** AUC −0.0005 (p = 0.27); nDCG@10 −0.0100 (CI −0.0191 to −0.0009, p = 0.024).
+- **Against M1:** AUC +0.0594 (p = 3e-21); level for empty histories (−0.0060, p = 0.82).
+- **Fusion with the fine-tuned stack:** w = 0.6 chosen on half A (half-A AUC 0.6572 against 0.6481 at w = 0). Half B: AUC 0.6696 against the base's 0.6657 (+0.0039, CI −0.0060 to 0.0138, p = 0.061), nDCG@10 0.4032 against 0.4041 (−0.0009, p = 0.41). Against M9 on half B: AUC +0.0018 (p = 0.63), nDCG@10 −0.0031 (p = 0.51).
+- **Reading:** the result does not depend on which strong model is the base. On both M9 and the fine-tuned stack the LLM's own order of the top 10 is level with the base overall, better than the base where the base is weakest (empty histories) and worse for long histories; fusion does not beat either base significantly on half B. The fine-tuned stack is the stronger model on all of Nov 14 (doc 21) but not on this stratified sample (AUC 0.6569 against 0.6602), mainly because it is weaker for empty histories (0.5830 against 0.5994).
+
+## 14. L3 reranking: reasoning on (MiMo V2.6 Pro, r3, K = 10, on M9; 2026-11-29)
+
+**Run:** the setting of §12 with reasoning on (`LLM_RERANK_THINK=on`); 2,000 / 2,000 answers "ok". 949 input / 536 output tokens per impression (reasoning included), $1.76 per 2,000 (against $0.88 without reasoning), 4.2 seconds per call (against 2.7). The reasoning text is stored with each answer in `mimo-v2.6-pro_cloud_r3_k10_think.jsonl`.
+
+| Run | AUC | MRR | nDCG@5 | nDCG@10 |
+|---|---|---|---|---|
+| M9 (`sd_na_l3_mean`) | **0.6602** | **0.3172** | **0.3384** | **0.4032** |
+| MiMo, reasoning off (§12) | 0.6606 | 0.3097 | 0.3282 | 0.3968 |
+| MiMo, reasoning on | 0.6577 | 0.3068 | 0.3280 | 0.3949 |
+
+- **Reasoning on against off (paired, same impressions and shown order):** AUC −0.0029 (CI −0.0072 to 0.0014, p = 0.93), nDCG@10 −0.0018 (CI −0.0061 to 0.0024, p = 0.79). No group differs (all p > 0.08). Reasoning doubles the cost and adds 1.5 seconds per impression for no gain.
+- **Against M9:** AUC −0.0025 (p = 0.47), nDCG@10 −0.0083 (CI −0.0164 to −0.0002, p = 0.085); worse for >10 histories (AUC −0.0209, p = 0.011), as without reasoning.
+- **Against M1:** AUC +0.0575 (p = 4e-19); level for empty histories (−0.0120, p = 0.46).
+- **Fusion with M9:** w = 0.7 chosen on half A (half-A AUC 0.6541 against 0.6526 at w = 0); half B AUC 0.6659 against M9's 0.6678 (−0.0019, p = 0.96), nDCG@10 −0.0076 (p = 0.36). No gain.
+- **Reading:** as in the movie study's reranking of a strong base (doc 13 there: thinking helped only when reranking popularity), reasoning does not help an LLM reorder a strong model's top 10 for news. The L3 run order of §3 is complete; the setting for the pre-registration is MiMo V2.6 Pro, r3, K = 10, reasoning off.
