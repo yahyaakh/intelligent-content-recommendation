@@ -21,6 +21,8 @@ This file holds every submission to the official MIND leaderboard, one row per u
 | 7 | 2026-11-27 12:38 | 1071351 | Doc 19 linear stacker (no article inputs; one weight per level-1 model and history group) | level 1 Nov 9–13; level 2 all of Nov 14 | 0.7002 (trained Nov 13) | 0.6971 | 0.6971 | | | |
 | 8 | 2026-11-27 12:39 | 1071352 | Doc 19 level 3: equal mean of the 5 no-article stackers | level 1 Nov 9–13; level 2 all of Nov 14 | 0.7007 (trained Nov 13) | **0.7002** | 0.7002 | | | |
 | 9 | 2026-11-28 14:30 | 1072725 | **M9, frozen** (pre-registration §7): the same level 3 with the five stackers retrained and saved | level 1 Nov 9–13; level 2 all of Nov 14 | 0.7007 (trained Nov 13) | 0.7001 | 0.7001 | 0.3505 | 0.3840 | 0.4408 |
+| 10 | 2026-11-28 22:13 | 1073131 | Neural model with MiniLM fine-tuned (doc 21, run `ft2`, step 42,385), **one model** | Nov 9–13 (not refit) | 0.7045 | 0.6992 | 0.6992 | 0.3479 | 0.3804 | 0.4373 |
+| 11 | 2026-11-29 11:30 | 1073862 | **Doc 19 stack + fine-tuned neural model** (doc 21 §9.3): `ft2` added as an eleventh level-1 input, same five stackers, level 3 | level 1 Nov 9–13; level 2 all of Nov 14 | 0.7020 (trained Nov 13) | **0.7053** | 0.7053 | 0.3546 | 0.3890 | 0.4456 |
 
 - **Where the full metrics come from:** the official scoring output of each submission ("Output from scoring step" in the submission's details), stored as `output/news/submissions/<name>/scoring_result_<ID>.zip` and `scores_<ID>.json`.
 - **The Score column is AUC:** for submission 1065503 the Score equals `scores.json` AUC 0.6679353515, and for 1072725 AUC 0.7000820928.
@@ -54,6 +56,22 @@ This file holds every submission to the official MIND leaderboard, one row per u
 9. **M9, frozen (pre-registration §7):** built by `news/stack_freeze_submit.py` from the five stackers retrained and saved by `news/stack_freeze.py`; the hash of each saved model was checked before the file was built. The one leaderboard upload of the frozen models, decided before it was made (2026-11-28).
    - **0.7001**, the same as 1071352 (0.7002) to within 0.0001, and +0.0044 over M8 (0.6957). Of the five stackers only the MLP differed from submission 8 (Pearson 0.9932 on the test scores; level 3 Pearson 0.9997), and the score shows this did not matter.
    - Full metrics from the scoring output (`output/news/submissions/stack_na_l3_frozen/scores_1072725.json`): MRR 0.3505, nDCG@5 0.3840, nDCG@10 0.4408. The only stack upload with all four metrics; M6 (submission 2) gives nDCG@10 0.4147.
+
+10. **Fine-tuned neural model, one model (doc 21, run `ft2`, step 42,385):** built by `news/ft_submit.py` (2026-11-28 22:09).
+   - **Before scoring the test week,** the model was rebuilt from the saved checkpoint and scored Nov 14 through the test-week input code. It gave back the saved val scores exactly (max abs diff 0.0, AUC 0.7045; `output/news/submissions/test_scores/nrms_ft_ft2_val_check.json`).
+   - **Leaderboard: 0.6992,** +0.0035 over M8 (0.6957, three seeds), and 0.0009 below M9 (0.7001, the ten-model stack). nDCG@10 0.4373, against M9's 0.4408 (−0.0035).
+   - The gain over M8 is smaller than on Nov 14 (+0.0048). The leaderboard week has almost no click feedback (see below), and one upload gives no confidence interval.
+   - Full metrics: `output/news/submissions/nrms_ft_ft2/scores_1073131.json`.
+   - **Status:** development model, not part of the pre-registration. The score is a check of the fine-tuning, not a test.
+
+11. **Stack + fine-tuned neural model (doc 21 §9.3):** built by `news/stack_ft.py lb add` (2026-11-29 06:04); level 1 = doc 19's ten models plus `ft2`, level 2 = the five no-article stackers trained on all of Nov 14, level 3 = their equal mean.
+   - **0.7053, the best leaderboard score so far:** +0.0052 over M9 (0.7001), +0.0061 over the fine-tuned model alone (0.6992), +0.0096 over M8 (0.6957).
+   - Full metrics (`output/news/submissions/stack_ft_add_l3/scores_1073862.json`): MRR 0.3546, nDCG@5 0.3890, nDCG@10 0.4456; against M9: +0.0041, +0.0050, +0.0048.
+   - **The gain is larger on the leaderboard than on Nov 14** (+0.0052 vs +0.0013 AUC over M9's design). The day-split estimate trains level 2 on a day where the fine-tuned input is at its strongest; on the leaderboard the fine-tuned model may add more because content matters more when 83% of slots have no click history. This is a reading, not tested; one upload gives no confidence interval.
+   - **Status:** development model, not part of the pre-registration. The score is a check, not a test.
+
+**Prepared, not yet uploaded:**
+- **M4** (LightGBM, 15 features): `output/news/submissions/m4_lgbm_minilm_pop15/prediction.zip`, built by `news/m4_submit.py`.
 
 ## Why the leaderboard is a different setting from dev
 

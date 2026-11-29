@@ -97,6 +97,11 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-28 | M6 | final | 0.6803 | 0.3350 | 0.3714 | 0.4300 | 20 | LightGBM 5 MiniLM + monotone cum_ctr; H2 rejected (−0.0018 vs M4), H3 rejected (empty histories −0.0089 vs M1) |
 | 2026-11-28 | M8 | final | 0.6853 | 0.3382 | 0.3738 | 0.4359 | 20 | neural seed average; H7 confirmed (+0.0050 over M6), H9 rejected (empty histories −0.0189 vs M1) |
 | 2026-11-28 | M9 | final | **0.6970** | **0.3468** | **0.3847** | **0.4463** | 20 | no-article stack (frozen); H8 confirmed (+0.0117 over M8); best on every metric |
+| 2026-11-28 | nrms_ft_ft2 | val | 0.7045 | 0.3336 | 0.3648 | 0.4256 | 21 | MiniLM top 2 layers fine-tuned inside M8's seed-42 model, 1 epoch; +0.0108 AUC over its start, +0.0048 over M8 (seed average); empty histories 0.6103 |
+| 2026-11-29 | nrms_ft_ft2e2 | val | 0.7041 | 0.3330 | 0.3644 | 0.4254 | 21 | a second fine-tuning epoch from ft2 (step 21,192 of 42,385 chosen on the val sample); vs ft2 −0.0003 AUC (p = 0.70), −0.0002 nDCG@10 (p = 0.67): no gain |
+| 2026-11-29 | sd_l1_nrms_ft | val | 0.6901 | 0.3226 | 0.3509 | 0.4122 | 21 | day-split fine-tune (trained Nov 9-12, last checkpoint); −0.0023 AUC vs sd_l1_nrms_catfresh (0.6924); +0.0144 on Nov 13, its next day |
+| 2026-11-29 | sdft_add_l3_mean | val | 0.7020 | 0.3384 | 0.3703 | 0.4306 | 21 | doc 19 stack + z_nrms_ft (day split: level 2 trained Nov 13); +0.0013 AUC (+0.0010 to +0.0016), +0.0014 nDCG@10 over sd_na_l3_mean (M9 design); all 5 stackers gain |
+| 2026-11-29 | sdft_swap_l3_mean | val | 0.7020 | 0.3386 | 0.3707 | 0.4307 | 21 | z_nrms_ft in place of z_nrms_catfresh (day split); +0.0012 AUC, +0.0014 nDCG@10 over sd_na_l3_mean |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

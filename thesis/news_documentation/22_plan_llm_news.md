@@ -1,0 +1,282 @@
+# 22. Plan: LLM methods on MIND (draft)
+
+**Date:** 2026-11-28 · **Status:** draft, nothing run · **Builds on:** doc 05 (N3–N5, N8, N9), doc 06 (LLM samples), pre-registration §3 row M10+ (LLM methods left out of the final test, to get their own pre-registration)
+
+## 1. Starting point
+
+- **The reference is much stronger than in the movie study.** The no-article stack M9 has val AUC 0.7007 and dev AUC 0.6970 (doc 20); the neural model M8 has 0.6996 on val. In the movie study, the LLM rerankers were compared with Hybrid E and stayed below it (−0.008 to −0.014 on the final test, movie doc 36).
+- **Article text is already used well.** MiniLM vectors enter M2–M9, and fine-tuning MiniLM is under way (doc 21). MIND itself gives a category, a subcategory and Wikidata entities for every article.
+- **What MIND gives the LLM for free:** every impression is a real candidate list (mean about 40 candidates, up to 290), and the new users are real (history groups 0 / 1–3 / 4–10 / >10).
+- **Fixed samples (doc 06, seed 42):**
+
+  | Sample | Impressions | Candidate slots | Lists ≤ 10 | 11–30 | > 30 |
+  |---|---|---|---|---|---|
+  | `val_llm` (Nov 14) | 2,000 (500 per group) | 78,490 | 476 | 666 | 858 |
+  | `dev_llm` (Nov 15) | 10,000 (2,500 per group) | 359,139 | 2,707 | 3,451 | 3,842 |
+
+- **Expectation, from the movie study:** an LLM alone will not beat M9. The open questions are where it adds something: fused with M9, for short lists, for empty histories, for never-seen articles, and for constraints, which no click model can handle.
+
+## 2. Research questions
+
+| # | Question | Experiment |
+|---|---|---|
+| Q1 | Are LLM article labels correct, and do they say anything MIND's own metadata does not? | L1 |
+| Q2 | Do LLM labels improve the best model? | L2 |
+| Q3 | Can an LLM rerank an impression, alone or fused with M9? By list length and history group | L3 |
+| Q4 | Can an LLM handle typed constraints ("no politics", "nothing sad")? At what accuracy cost? | L4 |
+| Q5 | What do the LLM methods cost, and how long do they take? | L5 |
+
+Free generation (N6) is left out: an LLM cannot know articles published after its training, and the thesis says this as a property of news.
+
+## 3. Experiments
+
+### L1 — Article labels and how they are verified (N4)
+
+**Labels** (code: `news/llm_labels.py`; temperature 0; JSON schema with fixed values)
+- **Labels MIND does not have,** the reason for labelling:
+  - tone `t`: pos / neu / neg;
+  - sensitive content `s`: violence, death, crime, disaster, politics, sex (any number);
+  - kind `k`: news / feature / opinion / service / celebrity;
+  - headline style `h`: info / bait / list / question.
+- **Labels MIND has, predicted blind for the check only** (design A):
+  - category (18);
+  - subcategory (293);
+  - up to 5 entities.
+- **Two designs:**
+  - A: one article per call, all labels;
+  - B: 25 articles per call, the four new labels only, as short codes. B is the design for all articles.
+
+**Models** (chosen 2026-11-28):
+- **Hosted, through Ollama cloud:**
+  - deepseek-v4.1-flash, run off-peak, since peak only changes the price;
+  - mimo-v2.6-flash;
+  - gemma4 (cloud);
+  - glm-5.3-flash;
+  - minimax-m3.1-flash.
+- **Local, as a free reference:** gemma4:e4b.
+
+**What the literature says about checking LLM labels:**
+- **LLM labels must be checked against human labels for each task;** quality varies by task and prompt (Pangakis et al. 2023; Törnberg 2024).
+- **Agreement between LLMs is not a check.** In Said & Villaneau (2026), a Dawid–Skene consensus of several LLMs estimated one model's valence accuracy at 90.7%, against 71.0% on an expert gold set, because the models share errors. Agreement between models is therefore reported only as a description.
+- **Repeated runs and small prompt changes can change labels** (Reiss 2023), so stability is measured too.
+- **Batching:** 25 items and several variables per call cut cost by more than 80%, with accuracy within 2% of one item per call (Pipal et al. 2026). Batching and order can still matter for some models (Zendel et al.), so design B is checked against design A.
+- **Downstream use:** errors in LLM labels bias later estimates even at high accuracy. A gold sample can correct this (design-based supervised learning, Egami et al. 2023). That matters if the labels are used in analyses, not if they are only ranking features.
+
+**Checks, in order of strength:**
+
+| # | Check | Ground truth | Labels | Measure |
+|---|---|---|---|---|
+| V1 | **Hand-labelled gold set** | 300 articles from the check set labelled by hand **before** any model output is seen: articles 1–100 as the codebook set (definitions may be refined on them), 101–300 as the test set (no change after seeing them) | t, s, k, h | accuracy, macro F1 and Cohen's κ per label, with bootstrap 95% intervals; models compared pairwise on the same articles (McNemar) |
+| V2 | **MIND's own metadata** | MIND category, subcategory, entities (2,000 check articles) | category, subcategory, entities (design A) | accuracy against majority-class and random baselines; entity precision and recall, exact and loose |
+| V3 | **Known groups in MIND** | MIND subcategories that imply a label: `newscrime` → crime, `newspolitics` → politics, `newsopinion` → opinion, `weathertopstories` / `recipes` / `tipsandtricks` / `traveltips` / `shop-*` → service, `*celebrity*` / `lifestyleroyals` → celebrity | s, k (design B) | share of the label inside the group vs outside (recall and lift); no hand labels needed |
+| V4 | **External human-labelled benchmarks** (optional; needs two downloads) | SemEval-2007 Task 14 "Affective Text" (1,250 news headlines, valence by 6 annotators); Webis Clickbait Corpus 2017 (news posts, clickbait by 5 annotators) | t, h | accuracy / F1 on 500 items each |
+| V5 | **Stability** | none | all | (a) A vs B on the same articles (does batching change labels?); (b) design B with the article order reversed (position effect); (c) the same run repeated once (test–retest) |
+| V6 | **Agreement between models** (description only, see above) | none | all | Fleiss κ / Krippendorff α over the models |
+| V7 | **Usefulness** (before L2) | clicks on Nov 9–13 | t, s, k, h | does a label explain the click rate of an article beyond its subcategory (regression with subcategory fixed effects)? |
+
+**Human ceiling.**
+- **The problem:** a single annotator gives no measure of how hard the labels are. Tone and clickbait are known to be ambiguous even for humans; agreement on sentiment between human raters can be only fair.
+- **The plan:** if a second person can label 100 of the 300 articles, human–human κ is the ceiling to compare the models with.
+- **The full test is out of reach:** the alt-test of Calderon et al. (2025), which decides whether an LLM can replace humans, needs at least three human annotators per item.
+
+**Choice of model, fixed before the pilot:**
+- **The winner is** the model with the highest mean macro F1 over t, s, k, h on the V1 test set (design B).
+- **Conditions:**
+  - under 1% unusable answers;
+  - design B within 3 points of design A in V1 macro F1;
+  - cost for all articles under $10.
+- **Tie rule:** when the difference to the best model is not significant (paired bootstrap), the cheaper model wins.
+- **Report:** V2–V7 are reported for every model.
+
+**Scope:**
+- **Pilot:** the first 300 check articles; design A and design B; every model.
+- **Then:** design B for the sample candidates (4,976 articles).
+- **All articles (130,379)** only if V7 and L2 justify it.
+
+**Ground truth for L4:** the V1 sensitive-content labels.
+
+### L2 — LLM labels as features (N3)
+
+- **New inputs:**
+  - match between the candidate's labels and the label distribution of the user's history (tone, kind, sensitive);
+  - the label share among the candidates in the impression.
+- **Where:** as new level-2 inputs of the stack, with the same day split and seeds as doc 19.
+- **Adoption rule:** as in the movie study, adopt only with ≥ +0.005 val AUC; otherwise report as "no gain".
+- **Cost condition:** this needs labels for every candidate on Nov 9–15 and Nov 16–22 (all about 130,000 articles). So L2 runs only if L1 shows the labels carry information beyond MIND's category, subcategory and entities, for example if tone or kind is not predicted by subcategory.
+- **Prior:** in the movie study, LLM labels added about 0 to the learned ranker (movie docs 15, 16).
+
+### L3 — LLM reranking (N5, TDK question F2)
+
+- **What is reranked:** M9's top K of the impression, K = 10 and K = 20. The rest keeps M9's order below them. This answers the TDK question on shorter lists directly; lists ≤ K are reranked whole.
+- **Prompts:**
+
+  | Version | User side | Candidate side |
+  |---|---|---|
+  | r1 | titles of the last 20 history clicks | titles |
+  | r2 | as r1 + category/subcategory | + category/subcategory + first sentence of the abstract |
+  | r3 | as r2 | + click rate so far, article age (as movie p5) |
+
+- **Empty histories:** the LLM sees no user, so the question becomes "which of these is the most clickable right now?". This is where M8 and M9 lose to popularity (doc 20, H9); the LLM is compared with M1 there.
+- **Fusion:** a weighted rank fusion of the LLM order and M9, with the weight chosen on one half of `val_llm` and checked on the other half.
+- **Order of runs:**
+  1. 20-impression pilot: tokens, cost, parse failures;
+  2. r1–r3 at K = 10 on `val_llm`;
+  3. the best prompt at K = 20;
+  4. one second model and one run with reasoning, for the best setting only.
+- **Metrics:** AUC, MRR and nDCG@5/10 of the whole impression, per history group and per list length; paired Wilcoxon against M9 and M1 on the same impressions.
+
+### L4 — Typed constraints (N8)
+
+- **Requests:** 50 typed requests written before testing (topic: "only sports"; avoidance: "no politics", "nothing violent or sad"; kind: "no gossip").
+- **Methods:**
+  - the LLM parses each request into a filter on the L1 labels, and the filter is applied as a hard constraint to M9's ranking;
+  - baseline: a rule on MIND's category plus keywords (as the old movie rule).
+- **Metrics:**
+  - constraint satisfaction on the hand-labelled articles (precision and recall of removed articles);
+  - parse accuracy of the requests;
+  - the accuracy cost (nDCG@10 of M9 before and after the filter, on `val_llm`).
+
+### L5 — Cost and latency (N9)
+
+- **Per method:** tokens, dollars and seconds per article (L1), per impression (L3) and per request (L4).
+- **Compared with:** M9's scoring cost (dev: 376,471 impressions in 5.4 minutes, doc 20).
+
+## 4. Protocol
+
+- **All choices on `val_llm` only:** prompt, K, model, fusion weight and constraint rules.
+- **One new pre-registration**, frozen and committed before any LLM call on dev. It lists the chosen methods and hypotheses (for example: fusion > M9; LLM ≥ M1 for empty histories; LLM filter > rule filter in satisfaction). It is scored once on `dev_llm` and reported as a separate test after doc 20.
+- **Caveat to state:** M9's and M1's dev scores are already known (doc 20). The LLM outputs on dev are not, so the test of the LLM methods is still fresh; the reference numbers on `dev_llm` are computed from the stored dev scores.
+- **Caches:** one JSONL cache per model and prompt; runs never overwrite earlier outputs (as the movie code).
+- **Memorisation:** MIND articles (2019) may be in an LLM's training data. A model may know the article, but it cannot know the clicks. For empty histories, check whether answers follow known headline popularity by comparing with M1.
+
+## 5. Cost of the labels (checked 2026-11-28; the pilot replaces the assumptions)
+
+**Measured inputs:**
+- **Articles:** 130,379 unique articles in train + dev + test.
+- **Text per article** (title, abstract and entity labels, o200k tokenizer as a proxy): mean 76 tokens, p50 62, p99 162.
+- **MIND's subcategory list:** 1,127 tokens.
+- **Distinct candidates in the samples:** `val_llm` + `dev_llm` have 4,976 distinct candidate articles, and 21,333 with the history articles.
+- **Movie run as the reference:** DeepSeek Flash prompt v5 took 1,561 input and 94 output tokens per film (1,957 films; recomputed at peak prices: $1.14, the same as doc 14).
+
+**Prices (per 1M tokens, DeepSeek's page and Ollama's page, 2026-11-28):**
+- **DeepSeek Flash:** input $0.30, cached input $0.006, output $1.20 at peak.
+- **Off-peak is half price:** DeepSeek's peak is weekdays 01:00–04:00 and 06:00–10:00 UTC. Ollama states its own window: "outside 12:00 and 18:00 UTC on weekdays".
+- **Ollama cloud:** charges the same per-token prices. Ollama Pro includes $60 of credit per month.
+
+**Three designs:**
+
+| Design | All 130,379 articles (peak / off-peak) | 4,976 sample candidates |
+|---|---|---|
+| A: one article per call, full schema including the subcategory list (the movie design) | $75.91 / $37.96 | $2.90 / $1.45 |
+| A with the fixed prompt as a cache hit | $19.18 / $9.59 | $0.73 / $0.37 |
+| **B: only the labels MIND lacks (tone, sensitive content, kind), 25 articles per call, short codes as output** | **$7.74 / $3.87** | $0.30 / $0.15 |
+
+**Why B is the plan:**
+- **Most of design A's cost is the subcategory list,** repeated in every call (1,127 of about 1,560 input tokens), plus the output.
+- **MIND already gives category, subcategory and entities.** The LLM only needs to predict them for the **check** (L1), on a fixed sample of 2,000 articles with design A: $1.16 at peak.
+- **Every other article gets design B.**
+- **Output tokens are the largest remaining cost** (4× the input price), so the output uses short codes (for example `{"id":17,"t":"neg","s":["crime"],"k":"brk"}`).
+
+**Local alternative (gemma4:e4b, installed):**
+- **No API cost.** But at the movie speed (1,957 films in about 1 h), all articles with design A take about 67 h; design B should take a fraction of that (to measure).
+- **It holds the GPU and RAM** that the neural models need.
+- **Its labels were worse in the movie study:** theme precision 0.625 vs 0.673 and mood 0.692 vs 0.767 against the Tag Genome, movie doc 14.
+- **Use:** as a second labeller for the check, not as the main one.
+
+**Free non-LLM baseline:**
+- **What:** a zero-shot NLI classifier (BART-MNLI) for tone and sensitive content, run locally. The TDK abstract names a BART classification baseline.
+- **Purpose:** it shows what the LLM adds over a classical classifier.
+
+**Other jobs (DeepSeek Flash, peak):**
+
+| Job | Scale | Estimate |
+|---|---|---|
+| L3, one prompt, K = 10 | 2,000 calls on val | about $1 |
+| L3 final, `dev_llm` | 10,000 calls per method | about $5–7 per method |
+| L4 | 50 requests | under $0.10 |
+
+These come from the movie runs and are replaced after the 20-impression pilot.
+
+## 6. Code
+
+- `news/llm_labels.py`: L1 labels, cache, check against MIND.
+- `news/llm_rerank.py`: L3 prompts r1–r3, top-K from M9's stored val scores, cache, parse, fusion.
+- `news/llm_constraints.py`: L4.
+- **Reuse from the movie code:**
+  - `src/llm_enricher.py`: providers and the JSON-schema call;
+  - `src/llm_rerank_experiment.py`: `call_model`, `parse_ranking`, retries;
+  - `news/news_protocol.py`: `load_sample`, `compare`.
+- **Needs M9's score on `val_llm`:** the stack's Nov 14 scores come from the day split (doc 19), so the top K is taken from out-of-day level-2 scores, not in-sample ones.
+
+## 7. Open decisions
+
+1. **Model and budget.** Recommendation: DeepSeek V4.1 Flash as the main model (best value in the movie study; key in `.env`), plus one second model for robustness (a free Groq model or an Ollama cloud model).
+2. **Scope.** Recommendation: L1 (samples) + L3 + L5 first. Then L4, with L2 only if L1 shows new information.
+3. **Labels for all articles:** design B, about $4–8 (§5), or only the sampled ones. Recommendation: the 2,000-article check and the sample candidates first; label all articles with design B only if L2 goes ahead.
+
+## 8. References for the label checks
+
+- Calderon, Reichart, Dror (2025). The Alternative Annotator Test for LLM-as-a-Judge. https://scispace.com/papers/the-alternative-annotator-test-for-llm-as-a-judge-how-to-7h5kqtbfl1i2
+- Egami, Hinck, Stewart, Wei (2023). Using LLM annotations for valid downstream statistical inference (DSL). https://scispace.com/papers/using-large-language-model-annotations-for-valid-downstream-23danxs9
+- Pangakis, Wolken, Fasching (2023). Automated annotation with generative AI requires validation. https://scispace.com/papers/automated-annotation-with-generative-ai-requires-validation-2sjzqbss
+- Pipal, Vogel, Wack (2026). Researchers waste 80% of LLM annotation costs by classifying one text at a time. https://scispace.com/papers/researchers-waste-80-of-llm-annotation-costs-by-classifying-lwvjvd86xzwg
+- Potthast et al. (2018). Crowdsourcing a large corpus of clickbait on Twitter (Webis-Clickbait-17). https://scispace.com/papers/crowdsourcing-a-large-corpus-of-clickbait-on-twitter-34n7dgifsr
+- Reiss (2023). Testing the reliability of ChatGPT for text annotation and classification. https://scispace.com/papers/testing-the-reliability-of-chatgpt-for-text-annotation-and-gelnj4ho
+- Said, Villaneau (2026). Multi-source emotion annotation: when LLM consensus diverges from human judgment. https://scispace.com/papers/multi-source-emotion-annotation-in-childrens-language-when-haikd4adk1ua
+- Strapparava, Mihalcea (2007). SemEval-2007 Task 14: Affective Text. https://scispace.com/papers/semeval-2007-task-14-affective-text-2zpbh8hohg
+- Törnberg (2024). Best practices for text annotation with large language models. https://scispace.com/papers/best-practices-for-text-annotation-with-large-language-4lc4xpiam4
+- Zendel, Culpepper, Scholer. Enhancing human annotation: LLMs and efficient batch processing. https://scispace.com/papers/enhancing-human-annotation-leveraging-large-language-models-jnk3r6mrum
+
+## 9. Label pilot results (2026-11-28; first 300 check articles; prompt version 1)
+
+**Files:**
+- report: `output/news/llm_labels/pilot_report_n300.csv` and `pilot_agreement_n300.csv`;
+- answers: `output/news/llm_labels/<model>_<A|B>.jsonl`;
+- run script: `output/news/llm_labels/run_pilot.sh`.
+
+**Run conditions:** the four lanes ran at the same time (three cloud, one local), so the times are under load. Cost is billed tokens × Ollama's listed peak price. DeepSeek ran on a Saturday, so it was billed at the off-peak half price.
+
+**Usable answers, cost and time:**
+
+| Model | Usable answers, A / B (of 300) | Problems | Output tokens per article, B | Cost, all 130,379 articles, B | Hours, all articles, B (one request at a time) |
+|---|---|---|---|---|---|
+| deepseek-v4.1-flash | 300 / 300 | none | 29.9 | $7.59 (off-peak $3.80) | 5.5 |
+| mimo-v2.6-flash | 299 / 300 | 1 invalid value; 2 fenced | 31.2 | $2.53 | 8.4 |
+| gemma4:31b (cloud) | 300 / 300 | every answer fenced (code block), all readable | 32.8 | $3.12 | 5.5 |
+| glm-5.3-flash | 296 / 293 | 10 invalid values, 1 unreadable (1.8%) | 24.5 | $3.05 | 5.4 |
+| minimax-m3.1-flash | 299 / 300 | 1 unreadable; **reasoning cannot be switched off** | 565.7 | **$45.82** | 112 |
+| gemma4:e4b (local) | 300 / 300 | none | 29.6 | $0 | 17.5 |
+
+The pilot itself cost under $0.70 at listed prices.
+
+**Check V2, against MIND's own labels** (design A, 300 articles):
+
+| Model | Category accuracy | Subcategory accuracy | Entity precision / recall (exact) | Entity precision / recall (loose) |
+|---|---|---|---|---|
+| deepseek-v4.1-flash | **0.707** | **0.390** | 0.479 / 0.525 | 0.649 / 0.727 |
+| minimax-m3.1-flash | 0.689 | 0.308 | 0.479 / **0.547** | 0.637 / **0.729** |
+| glm-5.3-flash | 0.682 | 0.287 | **0.498** / 0.504 | 0.666 / 0.685 |
+| gemma4:31b (cloud) | 0.670 | 0.253 | 0.476 / 0.455 | 0.679 / 0.671 |
+| mimo-v2.6-flash | 0.652 | 0.284 | 0.470 / 0.506 | 0.631 / 0.694 |
+| gemma4:e4b (local) | 0.650 | 0.160 | 0.456 / 0.334 | **0.707** / 0.534 |
+| *baselines* | *majority 0.153, random 0.208* | *random 0.051* | | |
+
+MIND's categories are partly site sections ("video", "kids", "lifestyle"), so a model that is right about the topic can still miss the section. These numbers rank the models; they do not measure label quality in absolute terms.
+
+**Check V5a, design A vs design B of the same model** (same 300 articles; agreement, not accuracy):
+
+| Model | Tone | Kind | Headline | Sensitive set identical |
+|---|---|---|---|---|
+| deepseek-v4.1-flash | 0.893 | 0.853 | 0.937 | **0.930** |
+| mimo-v2.6-flash | 0.890 | **0.890** | **0.957** | 0.866 |
+| gemma4:31b (cloud) | 0.877 | 0.883 | 0.917 | 0.857 |
+| glm-5.3-flash | 0.824 | 0.830 | 0.855 | 0.862 |
+| minimax-m3.1-flash | 0.866 | 0.819 | 0.933 | 0.900 |
+| gemma4:e4b (local) | 0.843 | 0.810 | 0.930 | 0.817 |
+
+**What the pilot shows:**
+- **10–18% of the tone and kind labels change** between labelling an article alone (A) and in a batch of 25 (B), for every model. This is more than the 2% accuracy loss Pipal et al. (2026) report for batching, but a changed label is not necessarily a worse label. The gold set decides which design is right.
+- **minimax-m3.1-flash fails the cost condition:** about $46 and 112 hours for all articles, because its reasoning cannot be switched off.
+- **glm-5.3-flash fails the reliability condition** (1.8% unusable answers; the rule is under 1%).
+- **DeepSeek leads on every MIND-based check** and has no unusable answers. It is also the dearest of the remaining models, at $3.80 off-peak for all articles.
+- **The choice is not made yet.** The rule (§L1) is decided by the hand-labelled gold set, which is not done. Label shares and per-article labels are kept from the annotator until it is.
