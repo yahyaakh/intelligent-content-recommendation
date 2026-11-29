@@ -6,6 +6,7 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 - **dev (development):** runs before the protocol of doc 05;
 - **val:** Nov 14, the validation day;
 - **final:** the pre-registered final test.
+- **val_llm:** the 2,000-impression Nov 14 sample of doc 22 (500 per history group); **val_llm_halfB:** its held-out half for the fusion weight.
 
 | Date | Run name | Split | AUC | MRR | nDCG@5 | nDCG@10 | Doc | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -102,6 +103,17 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-29 | sd_l1_nrms_ft | val | 0.6901 | 0.3226 | 0.3509 | 0.4122 | 21 | day-split fine-tune (trained Nov 9-12, last checkpoint); −0.0023 AUC vs sd_l1_nrms_catfresh (0.6924); +0.0144 on Nov 13, its next day |
 | 2026-11-29 | sdft_add_l3_mean | val | 0.7020 | 0.3384 | 0.3703 | 0.4306 | 21 | doc 19 stack + z_nrms_ft (day split: level 2 trained Nov 13); +0.0013 AUC (+0.0010 to +0.0016), +0.0014 nDCG@10 over sd_na_l3_mean (M9 design); all 5 stackers gain |
 | 2026-11-29 | sdft_swap_l3_mean | val | 0.7020 | 0.3386 | 0.3707 | 0.4307 | 21 | z_nrms_ft in place of z_nrms_catfresh (day split); +0.0012 AUC, +0.0014 nDCG@10 over sd_na_l3_mean |
+| 2026-11-29 | m1_cum_ctr | val_llm | 0.6002 | 0.2628 | 0.2735 | 0.3358 | 22 | M1 popularity on the LLM sample |
+| 2026-11-29 | sd_na_l3_mean | val_llm | 0.6602 | 0.3172 | 0.3384 | 0.4032 | 22 | M9 design on the LLM sample |
+| 2026-11-29 | llm_r1_k10 | val_llm | 0.6512 | 0.3034 | 0.3257 | 0.3920 | 22 | deepseek-v4.1-flash reranks M9's top 10; prompt r1 (titles) |
+| 2026-11-29 | llm_r2_k10 | val_llm | 0.6495 | 0.3030 | 0.3254 | 0.3917 | 22 | as r1 + category/subcategory + first abstract sentence |
+| 2026-11-29 | llm_r3_k10 | val_llm | 0.6588 | 0.3003 | 0.3219 | 0.3892 | 22 | as r2 + clicks/showings so far + article age |
+| 2026-11-29 | sd_na_l3_mean | val_llm_halfB | 0.6678 | 0.3199 | 0.3407 | 0.4064 | 22 | M9 on half B |
+| 2026-11-29 | llm_r1_k10_fusion | val_llm_halfB | 0.6661 | 0.3094 | 0.3393 | 0.3983 | 22 | rank fusion with M9, w = 0.5 chosen on half A |
+| 2026-11-29 | llm_r2_k10_fusion | val_llm_halfB | 0.6681 | 0.3132 | 0.3374 | 0.4013 | 22 | rank fusion with M9, w = 0.3 chosen on half A |
+| 2026-11-29 | llm_r3_k10_fusion | val_llm_halfB | 0.6679 | 0.3088 | 0.3354 | 0.3967 | 22 | rank fusion with M9, w = 0.7 chosen on half A |
+| 2026-11-29 | llm_r3_k20 | val_llm | 0.6476 | 0.2955 | 0.3113 | 0.3738 | 22 | DeepSeek reranks M9's top 20, prompt r3; −0.0112 AUC vs K = 10 (p = 2e-9) |
+| 2026-11-29 | llm_r3_k20_fusion | val_llm_halfB | 0.6715 | 0.3130 | 0.3407 | 0.4014 | 22 | rank fusion with M9, w = 0.4 chosen on half A; +0.0037 AUC vs M9 (p = 0.25) |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

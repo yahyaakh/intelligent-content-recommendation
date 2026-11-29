@@ -280,3 +280,97 @@ MIND's categories are partly site sections ("video", "kids", "lifestyle"), so a 
 - **glm-5.3-flash fails the reliability condition** (1.8% unusable answers; the rule is under 1%).
 - **DeepSeek leads on every MIND-based check** and has no unusable answers. It is also the dearest of the remaining models, at $3.80 off-peak for all articles.
 - **The choice is not made yet.** The rule (§L1) is decided by the hand-labelled gold set, which is not done. Label shares and per-article labels are kept from the annotator until it is.
+
+## 10. L3 reranking: set-up (written 2026-11-29, before the full runs were scored)
+
+**Code:** `news/llm_rerank.py`. **Answers:** `output/news/llm_rerank/<model>_<prompt>_k<K>.jsonl`, one line per impression, never overwritten.
+
+**Design choices, fixed before the full runs:**
+- **Base ranking:** M9's design on Nov 14 (`sd_na_l3_mean`, doc 19: level 1 Nov 9–12, level 2 trained on Nov 13), so the top K comes from out-of-day scores (§6). M9 on all 2,000 `val_llm` impressions: AUC 0.6602, nDCG@10 0.4032. The sample is stratified by history group, so this is lower than on all of Nov 14 (0.7007).
+- **Reranked:** M9's top K (K = 10 first). Lists of K or fewer are reranked whole. The other candidates keep M9's order below the top K, and the metrics are over the whole impression.
+- **Shown order:** the K candidates are shown in a fixed random order per impression (seed 42 + impression id), not in M9's order. The LLM's order is therefore its own judgment; combining it with M9 is the fusion step.
+- **Empty histories:** the prompt asks which candidates "a typical reader of the site" is most likely to click right now.
+- **Prompts:** r1 = history titles (last 20) and candidate titles; r2 = r1 + category / subcategory on both sides + the abstract's first sentence of each candidate; r3 = r2 + each candidate's clicks and showings so far and when it was first seen (doc 04 features, known at impression time).
+- **Model:** deepseek-v4.1-flash through Ollama cloud, temperature 0, thinking off, JSON schema `{"ranking": [...]}`.
+- **Parsing:** repeated or out-of-range numbers are dropped and missing ones appended in shown order; each answer is marked ok / repaired / unreadable.
+- **References on the same impressions:** M9 and M1 (`cum_ctr`).
+- **Fusion (next step):** a weighted rank fusion of the LLM order and M9's order inside the top K, weight on a grid 0–1 in steps of 0.1, chosen on one half of `val_llm` (split by impression, fixed seed) and reported on the other half.
+
+**Pilot (20 impressions, 5 per history group, K = 10):**
+
+| Prompt | Usable answers | Input / output tokens per impression | Cost per 2,000 impressions (listed peak price) | Seconds per call |
+|---|---|---|---|---|
+| r1 | 20 / 20 | 418 / 33 | $0.33 | 2.51 |
+| r2 | 20 / 20 | 744 / 33 | $0.53 | 2.73 |
+| r3 | 20 / 20 | 987 / 33 | $0.67 | 2.49 |
+
+The pilot's accuracy numbers (20 impressions) are too few to read and are not reported.
+
+## 11. L3 reranking: results at K = 10 (2026-11-29)
+
+**Runs:** r1, r2 and r3 on all 2,000 `val_llm` impressions. Every answer was readable (2,000 / 2,000 "ok" per prompt, no repairs). Cost at the listed peak price: $0.31 (r1), $0.49 (r2), $0.63 (r3), 2.5 seconds per call. Numbers below are from `output/news/results/val_llm_summary.csv`, `val_llm_halfB_summary.csv` and the compare files in `output/news/llm_rerank/`.
+
+**All 2,000 impressions:**
+
+| Run | AUC | MRR | nDCG@5 | nDCG@10 |
+|---|---|---|---|---|
+| M1 (`cum_ctr`) | 0.6002 | 0.2628 | 0.2735 | 0.3358 |
+| M9 (`sd_na_l3_mean`) | **0.6602** | **0.3172** | **0.3384** | **0.4032** |
+| LLM r1 | 0.6512 | 0.3034 | 0.3257 | 0.3920 |
+| LLM r2 | 0.6495 | 0.3030 | 0.3254 | 0.3917 |
+| LLM r3 | 0.6588 | 0.3003 | 0.3219 | 0.3892 |
+
+**AUC by history group (500 impressions each):**
+
+| Group | M1 | M9 | r1 | r2 | r3 |
+|---|---|---|---|---|---|
+| 0 | 0.6197 | 0.5994 | 0.5809 | 0.5885 | 0.6148 |
+| 1–3 | 0.5942 | 0.6478 | 0.6508 | 0.6472 | 0.6479 |
+| 4–10 | 0.5854 | 0.6688 | 0.6641 | 0.6688 | 0.6709 |
+| >10 | 0.6016 | 0.7248 | 0.7090 | 0.6937 | 0.7015 |
+
+**LLM alone against M9 (paired, all 2,000):**
+- AUC: r1 −0.0090 (CI −0.0191 to 0.0011, p = 0.17); r2 −0.0107 (−0.0205 to −0.0009, p = 0.074); r3 −0.0014 (−0.0103 to 0.0075, p = 0.24).
+- nDCG@10: r1 −0.0112 (p = 0.021); r2 −0.0115 (p = 0.023); r3 −0.0140 (p = 0.0053). All three CIs are below 0.
+- The loss is in the >10 group: AUC r1 −0.0159 (p = 0.054), r2 −0.0311 (p = 0.0005), r3 −0.0233 (p = 0.0003). In the 1–3 and 4–10 groups no prompt differs from M9 (all p > 0.4 on AUC).
+
+**LLM alone against M1 (paired, all 2,000):** every prompt is far above popularity (AUC +0.0510 / +0.0493 / +0.0586, all p < 1e-11), and in every group with a history.
+
+**Empty histories (group 0) against M1:** r1 −0.0388 AUC (p = 0.035) and r2 −0.0313 (p = 0.074) lose to popularity. r3, which sees the click counts and article age, does not differ from M1 (−0.0049, CI −0.0252 to 0.0155, p = 0.68) and is above M9 by +0.0154 (CI −0.0024 to 0.0332, p = 0.26).
+
+**Fusion with M9 (weight chosen on half A by AUC, reported on half B, 1,000 impressions):**
+
+| Prompt | w chosen on A | AUC fusion | AUC LLM alone | AUC M9 | nDCG@10 fusion | nDCG@10 M9 |
+|---|---|---|---|---|---|---|
+| r1 | 0.5 | 0.6661 | 0.6560 | 0.6678 | 0.3983 | 0.4064 |
+| r2 | 0.3 | 0.6681 | 0.6551 | 0.6678 | 0.4013 | 0.4064 |
+| r3 | 0.7 | 0.6679 | 0.6634 | 0.6678 | 0.3967 | 0.4064 |
+
+- Fusion minus M9 on half B, AUC: r1 −0.0017 (p = 0.72), r2 +0.0003 (p = 0.73), r3 +0.0001 (CI −0.0112 to 0.0113, p = 0.86). nDCG@10: r1 −0.0080 (CI −0.0157 to −0.0004), r2 −0.0051, r3 −0.0096.
+- w = 0.1 gives M9's order exactly (one M9 place outweighs any LLM difference at that weight).
+- The half-B grids are saved in `fusion_r{1,2,3}_k10.json` for the record; they were not used for choosing.
+
+**Reading:**
+- The LLM's own order of M9's top 10 is about as good as M9 for users with 1–10 history clicks and worse for long histories, where it sees only the last 20 titles while M9 uses the whole history.
+- Adding category and abstract (r2) did not help. Adding popularity and age (r3) helped only where there is no history, where it brings the LLM level with popularity.
+- Rank fusion does not beat M9 on AUC and loses a little on nDCG@10. At K = 10, the LLM adds nothing that M9 does not already have.
+- By AUC, the primary metric, r3 is the best prompt and goes on to K = 20 (step 3 of the run order). Choosing it on all of `val_llm` touches half B; the dev test of §4 is the real check.
+- **Not yet done:** results by list length (§3 L3 metrics).
+
+## 12. L3 reranking: r3 at K = 20, and the second model (2026-11-29)
+
+**Run:** r3 with M9's top 20, DeepSeek V4.1 Flash, all 2,000 `val_llm` impressions; 2,000 / 2,000 answers "ok". 1,410 input / 51 output tokens per impression, $0.97 per 2,000, 2.6 seconds per call.
+
+| Run | AUC | MRR | nDCG@5 | nDCG@10 |
+|---|---|---|---|---|
+| M9 (`sd_na_l3_mean`) | **0.6602** | **0.3172** | **0.3384** | **0.4032** |
+| LLM r3, K = 10 | 0.6588 | 0.3003 | 0.3219 | 0.3892 |
+| LLM r3, K = 20 | 0.6476 | 0.2955 | 0.3113 | 0.3738 |
+
+- **K = 20 against K = 10 (paired, same impressions):** AUC −0.0112 (CI −0.0174 to −0.0050, p = 2e-9), nDCG@10 −0.0154 (p = 1e-7). K = 20 is worse in every group with a history (1–3, 4–10 and >10, all p < 0.001 on AUC) and equal for empty histories (+0.0033, p = 0.61).
+- **K = 20 against M9:** AUC −0.0126 (CI −0.0235 to −0.0017, p = 0.001), nDCG@10 −0.0294 (p = 2e-6); the loss is largest for >10 histories (AUC −0.0434). For empty histories it is level with M1 (−0.0016, p = 0.73) and above M9 by +0.0187 (CI −0.0041 to 0.0414, p = 0.24), as r3 at K = 10.
+- **Fusion with M9 (w chosen on half A, reported on half B):** w = 0.4; half B AUC 0.6715 against M9 0.6678 (+0.0037, CI −0.0018 to 0.0092, p = 0.25); nDCG@10 0.4014 against 0.4064 (−0.0050, p = 0.95). This is the largest fusion gain so far but not significant, and the half-A grid is flat up to w = 0.4 (AUC 0.6526 at w = 0, 0.6527 at w = 0.4), so the chosen weight is close to arbitrary.
+- **Reading:** the LLM orders 10 candidates better than 20; a longer list does not help it find clicks that M9 ranked 11–20. The question from the TDK talk ("would a shorter list work better for the LLM?") is answered for news: yes, K = 10 beats K = 20 when the LLM's order is used alone.
+- **Setting carried forward:** r3 at K = 10 (better AUC and nDCG@10 alone). The K = 20 fusion result is kept as a candidate for the pre-registration only if a second model shows the same pattern.
+
+**Second model.** Kimi K3.1 Pro was piloted (20 / 20 ok, 3.3 s per call) and dropped on cost: $5.03 per 2,000 impressions at $2.00 / $10.00 per 1M tokens. MiMo V2.6 Pro (Xiaomi, 1.02T parameters, 42B active; $0.435 / $0.87 per 1M tokens) was piloted instead: 20 / 20 ok, 1,011 / 34 tokens per impression, 2.6 seconds per call, $0.94 per 2,000. Its full run (r3, K = 10) is in progress; it will be compared paired with DeepSeek r3 K = 10, M9 and M1, then fused with M9. The pilots' accuracy (20 impressions) is not reported. Script: the model is set with the environment variable `LLM_RERANK_MODEL`; result names of models other than DeepSeek get the suffix `_<model>`.
