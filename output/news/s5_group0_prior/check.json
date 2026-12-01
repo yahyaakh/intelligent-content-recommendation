@@ -1,0 +1,38 @@
+{
+  "passed": true,
+  "this_run": {
+    "AUC_group0": 0.6133460111937609,
+    "AUC_all": 0.6148341733163448,
+    "diff_vs_cum_ctr_group0": 0.008475861668384432,
+    "p_wilcoxon": 2.365030697014918e-15
+  },
+  "S4_stored": {
+    "AUC_group0": 0.6133460111937609,
+    "AUC_all": 0.6148341733163448,
+    "diff_vs_cum_ctr_group0": 0.0084758616683844,
+    "p_wilcoxon": 2.365030697014918e-15
+  },
+  "abs_diff": {
+    "AUC_group0": 0.0,
+    "AUC_all": 0.0,
+    "diff_vs_cum_ctr_group0": 3.2959746043559335e-17,
+    "p_wilcoxon": 0.0
+  },
+  "prior": {
+    "labelled_impressions": 1801231,
+    "click_rate": 0.04103349120402314,
+    "p_cum": 0.04103429615497589,
+    "rate_by_age_bucket": [
+      0.059955498552245474,
+      0.04800284663509696,
+      0.045628745227708226,
+      0.04380309431218826,
+      0.026355885761515034,
+      0.03121007811277476
+    ],
+    "reference_articles": 11247,
+    "target_articles_with_vector": 9107,
+    "target_slots_without_vector": 0
+  },
+  "val_group0_impressions": 11393
+}

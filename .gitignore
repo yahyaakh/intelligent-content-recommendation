@@ -22,6 +22,10 @@ output/news/*
 !output/news/final_test/
 output/news/final_test/*
 !output/news/final_test/preregistration.md
+!output/news/s5_group0_prior/
+output/news/s5_group0_prior/*
+!output/news/s5_group0_prior/preregistration.md
+!output/news/s5_group0_prior/check.json
 
 # Report sources, slides and submission packages (published separately on the TDK site)
 thesis/*
