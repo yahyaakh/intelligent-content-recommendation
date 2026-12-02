@@ -24,6 +24,25 @@ Variants (every one is a separate selection on Nov 14 and is reported, whatever 
                          log(1 + showings in the last hour), older_than_log (0/1); each standardised on the fit
                          split, one learned weight per input and history group (doc 16)
     pop_pos_neg8_cscale_cat_fresh  both of the above in one model (doc 16)
+    Semantic-ID tokens (news doc 23, S2; IDs from news/semantic_ids_news.py): 3 tokens per article, each with its
+    own learned vector (32 numbers, as cat) per level, added to the article input like the category vectors. The ID
+    seed follows the model seed (42 -> 42, 1 -> 43, 2 -> 44), so seeds vary the IDs and the model together.
+    pop_pos_neg8_cscale_sid_fresh      residual k-means codes (3 x 256) in place of category and subcategory
+    pop_pos_neg8_cscale_cat_sid_fresh  category, subcategory and the residual codes
+    pop_pos_neg8_cscale_cat_rnd_fresh  category, subcategory and random codes of the same shape (control)
+    pop_pos_neg8_cscale_cat_flat_fresh category, subcategory and three flat k-means clusters (64, 256, 1024 codes)
+    Tokens only, no MiniLM vector on the article input (news doc 23, plan A): the article is the learned token vectors.
+    pop_pos_neg8_cscale_sidonly_fresh  residual k-means codes (3 x 256)
+    pop_pos_neg8_cscale_flatonly_fresh flat k-means clusters (64, 256, 1024 codes)
+    pop_pos_neg8_cscale_catonly_fresh  MIND category and subcategory
+    pop_pos_neg8_cscale_rndonly_fresh  random codes (3 x 256; control)
+    The "both" design (news doc 23 section 16), on top of cat_fresh; new tables start at 0 so an unseen article or
+    prefix adds nothing; each block below is one learned vector of 32 numbers concatenated to the article input.
+    pop_pos_neg8_cscale_cat_art_fresh         + a learned vector per article
+    pop_pos_neg8_cscale_cat_art_pref_fresh    + article vector + residual-code prefix vectors (lengths 1, 2, 3, summed)
+    pop_pos_neg8_cscale_cat_art_rndpref_fresh + article vector + random-code prefix vectors (control)
+    pop_pos_neg8_cscale_cat_pref_fresh        + residual-code prefix vectors only
+    pop_pos_neg8_cscale_cat_art_flatsum_fresh + article vector + flat k-means vectors (64, 256, 1024, summed)
 
 Command line (repository root, GPU build of PyTorch):
     python news/nrms_user.py check [variant]   # checks on small data + untrained AUC + overfit test; writes nothing
@@ -60,7 +79,7 @@ GROUP_EDGES = np.array([0, 3, 10])   # history length -> group id 0: 0, 1: 1-3, 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 BASE = {"pop": False, "pos": False, "neg": 4, "dropout": 0.2, "epochs": 3, "no9": False, "cscale": False,
-        "cat": False, "fresh": False}
+        "cat": False, "fresh": False, "sid": None, "vec": True, "art": False, "pref": None}
 BEST = {**BASE, "pop": True, "pos": True, "neg": 8}          # best of the first four on val (doc 14)
 VARIANTS = {
     "base": BASE,
@@ -73,7 +92,26 @@ VARIANTS = {
     "pop_pos_neg8_cscale_cat": {**BEST, "cscale": True, "cat": True},
     "pop_pos_neg8_cscale_fresh": {**BEST, "cscale": True, "fresh": True},
     "pop_pos_neg8_cscale_cat_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True},
+    "pop_pos_neg8_cscale_sid_fresh": {**BEST, "cscale": True, "fresh": True, "sid": "res"},
+    "pop_pos_neg8_cscale_cat_sid_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "sid": "res"},
+    "pop_pos_neg8_cscale_cat_rnd_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "sid": "rnd"},
+    "pop_pos_neg8_cscale_cat_flat_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "sid": "flat"},
+    "pop_pos_neg8_cscale_sidonly_fresh": {**BEST, "cscale": True, "fresh": True, "sid": "res", "vec": False},
+    "pop_pos_neg8_cscale_flatonly_fresh": {**BEST, "cscale": True, "fresh": True, "sid": "flat", "vec": False},
+    "pop_pos_neg8_cscale_catonly_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "vec": False},
+    "pop_pos_neg8_cscale_rndonly_fresh": {**BEST, "cscale": True, "fresh": True, "sid": "rnd", "vec": False},
+    # the "both" design (doc 23 section 16): per-article vectors and semantic-ID prefix vectors, on top of cat_fresh
+    "pop_pos_neg8_cscale_cat_art_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "art": True},
+    "pop_pos_neg8_cscale_cat_art_pref_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "art": True,
+                                               "pref": "res"},
+    "pop_pos_neg8_cscale_cat_art_rndpref_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "art": True,
+                                                  "pref": "rnd"},
+    "pop_pos_neg8_cscale_cat_pref_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "pref": "res"},
+    "pop_pos_neg8_cscale_cat_art_flatsum_fresh": {**BEST, "cscale": True, "cat": True, "fresh": True, "art": True,
+                                                  "pref": "flat"},
 }
+SID_DIR = me.ROOT / "output" / "news" / "semantic_ids"
+SID_SEED = {42: 42, 1: 43, 2: 44}            # model seed -> semantic-ID seed
 CAT_DIM = 32
 # fresh: (feature file, transform before standardising); age and showings are known at impression time
 FRESH_INPUTS = [("cum_ctr", "log"), ("age_hours", "log1p"), ("shown_1h", "log1p"), ("older_than_log", "none")]
@@ -237,17 +275,77 @@ def category_rows(n_rows, row_of):
     return out
 
 
+def sid_rows(kind, seed, n_rows, row_of):
+    """sid variants: the 3 semantic-ID tokens of every article-table row (code + 1; 0 = padding or no ID)."""
+    z = np.load(SID_DIR / f"{kind}_seed{SID_SEED.get(seed, seed)}.npz")
+    ids, codes = z["ids"], z["codes"]
+    known = (ids < len(row_of)) & (row_of[np.minimum(ids, len(row_of) - 1)] >= 0)
+    out = []
+    for level in range(codes.shape[1]):
+        rows = np.zeros(n_rows, dtype=np.int64)
+        rows[row_of[ids[known]] + 1] = codes[known, level] + 1
+        out.append(rows)
+    print(f"semantic IDs {kind}, seed {SID_SEED.get(seed, seed)}: codes per level "
+          f"{[int(r.max()) for r in out]}, {(out[0][1:] > 0).mean():.1%} of table articles have one")
+    return out
+
+
+def extra_blocks(cfg, seed, n_rows, row_of):
+    """"both" design (doc 23 section 16): blocks of id arrays over the article-table rows (0 = padding or none).
+    Each block becomes one learned vector of CAT_DIM numbers, the sum of its arrays' vectors, concatenated to the
+    article input. art: one id per row (the article itself). pref res / rnd: one array per prefix length 1, 2, 3 of
+    the semantic ID, each distinct prefix its own id (no hashing). pref flat: one array per flat clustering."""
+    blocks = []
+    if cfg["art"]:
+        blocks.append([np.arange(n_rows, dtype=np.int64)])
+        print(f"article vectors: {n_rows - 1} table articles")
+    if cfg["pref"]:
+        z = np.load(SID_DIR / f"{cfg['pref']}_seed{SID_SEED.get(seed, seed)}.npz")
+        ids, codes = z["ids"], z["codes"]
+        known = (ids < len(row_of)) & (row_of[np.minimum(ids, len(row_of) - 1)] >= 0)
+        block = []
+        for level in range(codes.shape[1]):
+            if cfg["pref"] == "flat":
+                key = codes[known, level]
+            else:
+                key = pd.factorize(pd.Series(list(map(tuple, codes[known, :level + 1]))))[0]
+            rows = np.zeros(n_rows, dtype=np.int64)
+            rows[row_of[ids[known]] + 1] = key + 1
+            block.append(rows)
+        blocks.append(block)
+        print(f"prefix vectors {cfg['pref']}, ID seed {SID_SEED.get(seed, seed)}: ids per level "
+              f"{[int(r.max()) for r in block]}, {(block[0][1:] > 0).mean():.1%} of table articles have one")
+    return blocks or None
+
+
 # ---------------------------------------------------------------------------------------------------- model
 class UserEncoder(nn.Module):
     def __init__(self, dim_in=384, dim=DIM, heads=HEADS, dropout=0.2, use_pop=False, use_pos=False,
-                 use_cscale=False, cat_rows=None, n_pop=1):
+                 use_cscale=False, cat_rows=None, n_pop=1, sid_rows=None, use_vec=True, extra=None):
         super().__init__()
+        self.use_vec = use_vec                                             # False: tokens only (doc 23, plan A)
+        if not use_vec:
+            dim_in = 0
         self.register_buffer("cat_of_row", None if cat_rows is None else torch.from_numpy(cat_rows[0]))
         self.register_buffer("sub_of_row", None if cat_rows is None else torch.from_numpy(cat_rows[1]))
         if cat_rows is not None:                                           # cat variant
             self.cat_emb = nn.Embedding(int(cat_rows[0].max()) + 1, CAT_DIM)
             self.sub_emb = nn.Embedding(int(cat_rows[1].max()) + 1, CAT_DIM)
             dim_in += 2 * CAT_DIM
+        self.register_buffer("sid_of_row", None if sid_rows is None else torch.from_numpy(np.stack(sid_rows)))
+        if sid_rows is not None:                                           # sid variants (doc 23)
+            self.sid_emb = nn.ModuleList(nn.Embedding(int(r.max()) + 1, CAT_DIM) for r in sid_rows)
+            dim_in += len(sid_rows) * CAT_DIM
+        self.extra_emb = None                                              # "both" design (doc 23 section 16)
+        if extra is not None:
+            for b, block in enumerate(extra):
+                self.register_buffer(f"extra_of_row_{b}", torch.from_numpy(np.stack(block)))
+            self.extra_emb = nn.ModuleList(
+                nn.ModuleList(nn.Embedding(int(a.max()) + 1, CAT_DIM, padding_idx=0) for a in block) for block in extra)
+            for block in self.extra_emb:                                   # start at 0: unseen ids add nothing
+                for e in block:
+                    nn.init.zeros_(e.weight)
+            dim_in += len(extra) * CAT_DIM
         self.news = nn.Sequential(nn.Linear(dim_in, dim), nn.Tanh())       # projection on the frozen vectors
         self.self_att = nn.MultiheadAttention(dim, heads, dropout=dropout, batch_first=True)
         self.pool = nn.Sequential(nn.Linear(dim, 128), nn.Tanh(), nn.Linear(128, 1))
@@ -261,9 +359,17 @@ class UserEncoder(nn.Module):
 
     def encode_news(self, table, rows):
         """Table rows (any shape) -> article vectors (same shape + dim)."""
-        x = table[rows]
+        x = table[rows] if self.use_vec else table.new_zeros(rows.shape + (0,))
         if self.cat_of_row is not None:
             x = torch.cat([x, self.cat_emb(self.cat_of_row[rows]), self.sub_emb(self.sub_of_row[rows])], dim=-1)
+        if self.sid_of_row is not None:
+            x = torch.cat([x] + [e(self.sid_of_row[k][rows]) for k, e in enumerate(self.sid_emb)], dim=-1)
+        if self.extra_emb is not None:
+            parts = []
+            for b, block in enumerate(self.extra_emb):
+                ids = getattr(self, f"extra_of_row_{b}")
+                parts.append(sum(e(ids[k][rows]) for k, e in enumerate(block)))
+            x = torch.cat([x] + parts, dim=-1)
         return self.news(self.drop(x))
 
     def encode_user(self, table, hist):
@@ -334,11 +440,12 @@ def batch_loss(model, table, hist, cand, group, pop):
     return F.cross_entropy(logits, torch.zeros(len(logits), dtype=torch.long, device=DEVICE))
 
 
-def new_model(table, cfg, seed=SEED, cat_rows=None):
+def new_model(table, cfg, seed=SEED, cat_rows=None, sid=None, extra=None):
     torch.manual_seed(seed)
     return UserEncoder(dim_in=table.shape[1], dropout=cfg["dropout"], use_pop=cfg["pop"],
                        use_pos=cfg["pos"], use_cscale=cfg["cscale"], cat_rows=cat_rows,
-                       n_pop=len(FRESH_INPUTS) if cfg["fresh"] else 1).to(DEVICE)
+                       n_pop=len(FRESH_INPUTS) if cfg["fresh"] else 1, sid_rows=sid,
+                       use_vec=cfg["vec"], extra=extra).to(DEVICE)
 
 
 def train(model, table, lookup, fit, pos, imp, val_sample, cfg, pops, folder=None, seed=SEED):
@@ -390,6 +497,8 @@ def run_check(variant):
     vectors, row_of = load_embeddings()
     table, lookup = article_table(vectors), row_of + 1
     cat_rows = category_rows(len(table), row_of) if cfg["cat"] else None
+    sid = sid_rows(cfg["sid"], SEED, len(table), row_of) if cfg["sid"] else None
+    extra = extra_blocks(cfg, SEED, len(table), row_of)
     neg = cfg["neg"]
     if cat_rows is not None:
         news = me.load_news("train")
@@ -428,7 +537,7 @@ def run_check(variant):
     print("article_table, click_samples, make_batch: all checks passed")
 
     # untrained model: loss about ln(1 + neg), val sample AUC about 0.5, no NaN for empty histories
-    model = new_model(table, cfg, cat_rows=cat_rows)
+    model = new_model(table, cfg, cat_rows=cat_rows, sid=sid, extra=extra)
     empty = torch.zeros((2, MAX_HIST), dtype=torch.long, device=DEVICE)
     two_pop = None if pop is None else pop[:2]
     assert torch.isfinite(model(table, empty, cand[:2], group[:2], two_pop)).all()
@@ -439,7 +548,7 @@ def run_check(variant):
     me.evaluate(val_sample, score(model, table, lookup, val_sample, pops["val_sample"]), name="untrained", save=False)
 
     # overfit test: the same 2,000 clicks with the same negatives every pass -> loss should fall far below ln(1+neg)
-    model = new_model(table, cfg, cat_rows=cat_rows)
+    model = new_model(table, cfg, cat_rows=cat_rows, sid=sid, extra=extra)
     model.drop.p = 0.0
     opt = torch.optim.AdamW(model.parameters(), lr=LR)
     small = np.arange(2000)
@@ -469,15 +578,18 @@ def run_val(variant, seed=SEED):
     vectors, row_of = load_embeddings()
     table, lookup = article_table(vectors), row_of + 1
     cat_rows = category_rows(len(table), row_of) if cfg["cat"] else None
+    sid = sid_rows(cfg["sid"], seed, len(table), row_of) if cfg["sid"] else None
+    extra = extra_blocks(cfg, seed, len(table), row_of)
     pos, imp = click_samples(fit)
-    model = new_model(table, cfg, seed, cat_rows)
+    model = new_model(table, cfg, seed, cat_rows, sid, extra)
     history = train(model, table, lookup, fit, pos, imp, val_sample, cfg, pops, folder, seed)
 
     best = max(history, key=lambda r: r["val_sample_AUC"])["epoch"]
     model.load_state_dict(torch.load(folder / f"epoch{best}.pt", map_location=DEVICE))
     scores = score(model, table, lookup, val, pops["val"])
     np.save(folder / "scores_val.npy", scores)
-    parts = ["NRMS-style user encoder on frozen MiniLM vectors", f"proj {DIM}, {HEADS} heads, last {MAX_HIST} clicks",
+    parts = ["NRMS-style user encoder on frozen MiniLM vectors" if cfg["vec"] else
+             "NRMS-style user encoder on learned article tokens only, no MiniLM vector (doc 23 plan A)", f"proj {DIM}, {HEADS} heads, last {MAX_HIST} clicks",
              f"{cfg['neg']} negatives, dropout {cfg['dropout']}"]
     if cfg["pop"]:
         parts.append("+ popularity term w[history group] * standardised log cum_ctr")
@@ -489,6 +601,13 @@ def run_val(variant, seed=SEED):
         parts.append(f"+ learned category and subcategory vectors ({CAT_DIM} each) on the article input")
     if cfg["fresh"]:
         parts.append("+ popularity inputs " + ", ".join(n for n, _ in FRESH_INPUTS) + ", weight per input and group")
+    if cfg["sid"]:
+        parts.append(f"+ learned vectors of 3 semantic-ID tokens ({cfg['sid']}, ID seed {SID_SEED.get(seed, seed)}; doc 23)")
+    if cfg["art"]:
+        parts.append(f"+ learned per-article vector ({CAT_DIM}, starts at 0; doc 23 section 16)")
+    if cfg["pref"]:
+        parts.append(f"+ learned {'flat-cluster' if cfg['pref'] == 'flat' else 'semantic-ID prefix'} vectors ({cfg['pref']}, ID seed "
+                     f"{SID_SEED.get(seed, seed)}, 3 summed into {CAT_DIM}, start at 0; doc 23 section 16)")
     days = "Nov 10-13" if cfg["no9"] else "Nov 9-13"
     note = "; ".join(parts) + f"; trained on {days}, epoch {best} of {cfg['epochs']} chosen on a {VAL_SAMPLE} val sample"
     if seed != SEED:
@@ -497,6 +616,8 @@ def run_val(variant, seed=SEED):
     groups = group_means(val, scores)
     print(groups.round(4))
     others = ["lgbm_minilm_cumctr_mono", "hybrid_e_content_cumctr", "nrms_user_minilm"]
+    if cfg["sid"] or cfg["art"] or cfg["pref"]:
+        others.append(run_name("pop_pos_neg8_cscale_cat_fresh", seed))   # the doc 23 reference, same seed
     if seed != SEED:
         others.append(run_name(variant))            # the same variant with seed 42
     for other in others:
@@ -547,8 +668,10 @@ def run_stackday(variant, seed=SEED):
     vectors, row_of = load_embeddings()
     table, lookup = article_table(vectors), row_of + 1
     cat_rows = category_rows(len(table), row_of) if cfg["cat"] else None
+    sid = sid_rows(cfg["sid"], seed, len(table), row_of) if cfg["sid"] else None
+    extra = extra_blocks(cfg, seed, len(table), row_of)
     pos, imp = click_samples(data["fit"])
-    model = new_model(table, cfg, seed, cat_rows)
+    model = new_model(table, cfg, seed, cat_rows, sid, extra)
     history = train(model, table, lookup, data["fit"], pos, imp, sample, cfg, pops, folder, seed)
     for k in STACK_DAYS:
         scores = score(model, table, lookup, data[k], pops[k])
