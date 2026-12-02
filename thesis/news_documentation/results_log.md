@@ -7,6 +7,7 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 - **val:** Nov 14, the validation day;
 - **final:** the pre-registered final test.
 - **val_llm:** the 2,000-impression Nov 14 sample of doc 22 (500 per history group); **val_llm_halfB:** its held-out half for the fusion weight.
+- **val_new:** 2,000 Nov 14 impressions with an empty history (doc 22 section 15); **val_new_halfB:** its held-out half for the fusion weight.
 
 | Date | Run name | Split | AUC | MRR | nDCG@5 | nDCG@10 | Doc | Notes |
 |---|---|---|---|---|---|---|---|---|
@@ -121,6 +122,69 @@ One row per run, newest last. The numbers are copied from `output/news/results/<
 | 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_on-sdft_fusion | val_llm_halfB | 0.6696 | 0.3194 | 0.3458 | 0.4032 | 22 | fusion with the fine-tuned stack, w = 0.6 chosen on half A; +0.0039 AUC vs base (p = 0.061) |
 | 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_think | val_llm | 0.6577 | 0.3068 | 0.3280 | 0.3949 | 22 | MiMo with reasoning on, r3, M9's top 10; vs reasoning off −0.0029 AUC (p = 0.93); $1.76 per 2,000 |
 | 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_think_fusion | val_llm_halfB | 0.6659 | 0.3097 | 0.3392 | 0.3988 | 22 | fusion with M9, w = 0.7 chosen on half A; −0.0019 AUC vs M9 (p = 0.96) |
+| 2026-11-29 | m1_cum_ctr | val_new | 0.6045 | 0.2486 | 0.2592 | 0.3222 | 22 | M1 popularity on the empty-history sample (the base) |
+| 2026-11-29 | sd_na_l3_mean | val_new | 0.5975 | 0.2524 | 0.2570 | 0.3274 | 22 | M9 design on the empty-history sample |
+| 2026-11-29 | sdft_add_l3_mean | val_new | 0.5977 | 0.2564 | 0.2678 | 0.3299 | 22 | fine-tuned stack on the empty-history sample |
+| 2026-11-29 | llm_r2_k10_mimo-v2.6-pro_on-m1 | val_new | 0.5909 | 0.2386 | 0.2471 | 0.3147 | 22 | MiMo V2.6 Pro reranks M1's top 10, prompt n1 (text only); −0.0136 AUC vs M1 (p = 0.011) |
+| 2026-11-29 | llm_r2_k20_mimo-v2.6-pro_on-m1 | val_new | 0.5838 | 0.2364 | 0.2439 | 0.3079 | 22 | MiMo V2.6 Pro reranks M1's top 20, prompt n1 (text only); −0.0207 AUC vs M1 (p = 0.00029) |
+| 2026-11-29 | llm_r2_k50_mimo-v2.6-pro_on-m1 | val_new | 0.5653 | 0.2296 | 0.2362 | 0.2963 | 22 | MiMo V2.6 Pro reranks M1's top 50, prompt n1 (text only); −0.0392 AUC vs M1 (p = 2e-08) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_on-m1 | val_new | 0.6059 | 0.2475 | 0.2553 | 0.3205 | 22 | MiMo V2.6 Pro reranks M1's top 10, prompt n2 (+ clicks, age); +0.0015 AUC vs M1 (p = 0.26) |
+| 2026-11-29 | llm_r3_k20_mimo-v2.6-pro_on-m1 | val_new | 0.6093 | 0.2493 | 0.2569 | 0.3207 | 22 | MiMo V2.6 Pro reranks M1's top 20, prompt n2 (+ clicks, age); +0.0049 AUC vs M1 (p = 0.41) |
+| 2026-11-29 | llm_r3_k50_mimo-v2.6-pro_on-m1 | val_new | 0.6042 | 0.2469 | 0.2541 | 0.3188 | 22 | MiMo V2.6 Pro reranks M1's top 50, prompt n2 (+ clicks, age); −0.0003 AUC vs M1 (p = 0.19) |
+| 2026-11-29 | llm_r3_k10_on-m1 | val_new | 0.6040 | 0.2474 | 0.2544 | 0.3201 | 22 | DeepSeek V4.1 Flash reranks M1's top 10, prompt n2 (+ clicks, age); −0.0005 AUC vs M1 (p = 0.11) |
+| 2026-11-29 | llm_r3_k20_on-m1 | val_new | 0.6050 | 0.2463 | 0.2530 | 0.3192 | 22 | DeepSeek V4.1 Flash reranks M1's top 20, prompt n2 (+ clicks, age); +0.0006 AUC vs M1 (p = 0.26) |
+| 2026-11-29 | llm_r3_k50_on-m1 | val_new | 0.5975 | 0.2464 | 0.2545 | 0.3179 | 22 | DeepSeek V4.1 Flash reranks M1's top 50, prompt n2 (+ clicks, age); −0.0069 AUC vs M1 (p = 0.023) |
+| 2026-11-29 | llm_r3_k10_gemma4_on-m1 | val_new | 0.6045 | 0.2484 | 0.2542 | 0.3209 | 22 | gemma4:31b reranks M1's top 10, prompt n2 (+ clicks, age); +0.0001 AUC vs M1 (p = 0.17) |
+| 2026-11-29 | llm_r3_k20_gemma4_on-m1 | val_new | 0.6014 | 0.2480 | 0.2543 | 0.3198 | 22 | gemma4:31b reranks M1's top 20, prompt n2 (+ clicks, age); −0.0030 AUC vs M1 (p = 0.12) |
+| 2026-11-29 | llm_r3_k50_gemma4_on-m1 | val_new | 0.5971 | 0.2500 | 0.2553 | 0.3227 | 22 | gemma4:31b reranks M1's top 50, prompt n2 (+ clicks, age); −0.0074 AUC vs M1 (p = 0.067) |
+| 2026-11-29 | m1_cum_ctr | val_new_halfB | 0.6184 | 0.2521 | 0.2602 | 0.3232 | 22 | M1 on half B |
+| 2026-11-29 | llm_r2_k10_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.5931 | 0.2395 | 0.2464 | 0.3115 | 22 | MiMo V2.6 Pro n1 (text only) K = 10, fusion with M1 (w on half A); −0.0253 AUC vs M1 (p = 0.0011) |
+| 2026-11-29 | llm_r2_k20_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.5947 | 0.2449 | 0.2502 | 0.3126 | 22 | MiMo V2.6 Pro n1 (text only) K = 20, fusion with M1 (w on half A); −0.0237 AUC vs M1 (p = 0.0014) |
+| 2026-11-29 | llm_r2_k50_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.6121 | 0.2516 | 0.2623 | 0.3204 | 22 | MiMo V2.6 Pro n1 (text only) K = 50, fusion with M1 (w on half A); −0.0063 AUC vs M1 (p = 0.22) |
+| 2026-11-29 | llm_r3_k10_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.6116 | 0.2522 | 0.2583 | 0.3211 | 22 | MiMo V2.6 Pro n2 (+ clicks, age) K = 10, fusion with M1 (w on half A); −0.0068 AUC vs M1 (p = 0.12) |
+| 2026-11-29 | llm_r3_k20_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.6195 | 0.2521 | 0.2622 | 0.3226 | 22 | MiMo V2.6 Pro n2 (+ clicks, age) K = 20, fusion with M1 (w on half A); +0.0011 AUC vs M1 (p = 0.93) |
+| 2026-11-29 | llm_r3_k50_mimo-v2.6-pro_on-m1_fusion | val_new_halfB | 0.6174 | 0.2512 | 0.2568 | 0.3223 | 22 | MiMo V2.6 Pro n2 (+ clicks, age) K = 50, fusion with M1 (w on half A); −0.0010 AUC vs M1 (p = 0.54) |
+| 2026-11-29 | llm_r3_k10_on-m1_fusion | val_new_halfB | 0.6110 | 0.2514 | 0.2559 | 0.3203 | 22 | DeepSeek V4.1 Flash n2 (+ clicks, age) K = 10, fusion with M1 (w on half A); −0.0074 AUC vs M1 (p = 0.45) |
+| 2026-11-29 | llm_r3_k20_on-m1_fusion | val_new_halfB | 0.6149 | 0.2524 | 0.2644 | 0.3224 | 22 | DeepSeek V4.1 Flash n2 (+ clicks, age) K = 20, fusion with M1 (w on half A); −0.0035 AUC vs M1 (p = 0.66) |
+| 2026-11-29 | llm_r3_k50_on-m1_fusion | val_new_halfB | 0.6127 | 0.2524 | 0.2628 | 0.3253 | 22 | DeepSeek V4.1 Flash n2 (+ clicks, age) K = 50, fusion with M1 (w on half A); −0.0057 AUC vs M1 (p = 0.37) |
+| 2026-11-29 | llm_r3_k10_gemma4_on-m1_fusion | val_new_halfB | 0.6125 | 0.2501 | 0.2559 | 0.3194 | 22 | gemma4:31b n2 (+ clicks, age) K = 10, fusion with M1 (w on half A); −0.0059 AUC vs M1 (p = 0.058) |
+| 2026-11-29 | llm_r3_k20_gemma4_on-m1_fusion | val_new_halfB | 0.6117 | 0.2513 | 0.2564 | 0.3212 | 22 | gemma4:31b n2 (+ clicks, age) K = 20, fusion with M1 (w on half A); −0.0067 AUC vs M1 (p = 0.11) |
+| 2026-11-29 | llm_r3_k50_gemma4_on-m1_fusion | val_new_halfB | 0.6126 | 0.2520 | 0.2578 | 0.3235 | 22 | gemma4:31b n2 (+ clicks, age) K = 50, fusion with M1 (w on half A); −0.0058 AUC vs M1 (p = 0.6) |
+| 2026-11-30 | llm_c0_k10_mimo-v2.6-pro | val_llm | 0.6587 | 0.3067 | 0.3316 | 0.3951 | 22 | MiMo reranks M9's top 10, prompt cleaned r3 (abbreviation-aware sentence, no rate below 20 showings); vs r3 −0.0019 AUC (p = 0.57); vs M9 −0.0015 AUC (p = 0.4) |
+| 2026-11-30 | llm_c0_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6713 | 0.3189 | 0.3462 | 0.4059 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0035 AUC (p = 0.046) |
+| 2026-11-30 | llm_c0+ent_k10_mimo-v2.6-pro | val_llm | 0.6605 | 0.3067 | 0.3331 | 0.3949 | 22 | MiMo reranks M9's top 10, prompt c0 + Wikidata entity names; vs c0 +0.0019 AUC (p = 0.41); vs M9 +0.0003 AUC (p = 0.61) |
+| 2026-11-30 | llm_c0+ent_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6692 | 0.3151 | 0.3472 | 0.4031 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0014 AUC (p = 0.38) |
+| 2026-11-30 | llm_c0+abs_k10_mimo-v2.6-pro | val_llm | 0.6604 | 0.3090 | 0.3321 | 0.3967 | 22 | MiMo reranks M9's top 10, prompt c0 + full abstracts (up to 150 words); vs c0 +0.0018 AUC (p = 0.56); vs M9 +0.0002 AUC (p = 0.48) |
+| 2026-11-30 | llm_c0+abs_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6719 | 0.3163 | 0.3460 | 0.4042 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0041 AUC (p = 0.28) |
+| 2026-11-30 | llm_c0+log_k10_mimo-v2.6-pro | val_llm | 0.6641 | 0.3191 | 0.3430 | 0.4046 | 22 | MiMo reranks M9's top 10, prompt c0 + the reader's in-week clicks with times (at most 20); vs c0 +0.0054 AUC (p = 0.12); vs M9 +0.0039 AUC (p = 0.9) |
+| 2026-11-30 | llm_c0+log_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6754 | 0.3283 | 0.3611 | 0.4139 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0076 AUC (p = 0.02) |
+| 2026-11-30 | llm_c0+ent+abs+log_k10_mimo-v2.6-pro | val_llm | 0.6634 | 0.3179 | 0.3424 | 0.4038 | 22 | MiMo reranks M9's top 10, prompt c0 + entities + full abstracts + in-week clicks; vs c0+log −0.0008 AUC (p = 0.83); vs M9 +0.0031 AUC (p = 0.65) |
+| 2026-11-30 | llm_c0+ent+abs+log_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6746 | 0.3247 | 0.3541 | 0.4109 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0068 AUC (p = 0.0013) |
+| 2026-11-30 | llm_r3+log_k10_mimo-v2.6-pro | val_llm | 0.6659 | 0.3185 | 0.3438 | 0.4042 | 22 | MiMo reranks M9's top 10, prompt r3 + the reader's in-week clicks with times; vs r3 +0.0053 AUC (p = 0.025); vs M9 +0.0056 AUC (p = 0.28) |
+| 2026-11-30 | llm_r3+log_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6740 | 0.3247 | 0.3556 | 0.4107 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0062 AUC (p = 0.067) |
+| 2026-11-30 | ctl_inweek_cos_mean_k10 | val_llm | 0.6432 | 0.2977 | 0.3151 | 0.3868 | 22 | control without an LLM: M9's top 10 sorted by cos_mean to the reader's in-week clicks |
+| 2026-11-30 | ctl_inweek_cos_max_k10 | val_llm | 0.6408 | 0.2969 | 0.3140 | 0.3860 | 22 | control without an LLM: M9's top 10 sorted by cos_max to the reader's in-week clicks |
+| 2026-11-30 | ctl_inweek_cat_k10 | val_llm | 0.6533 | 0.3055 | 0.3283 | 0.3936 | 22 | control without an LLM: M9's top 10 sorted by cat to the reader's in-week clicks |
+| 2026-11-30 | ctl_inweek_sub_k10 | val_llm | 0.6596 | 0.3130 | 0.3367 | 0.3997 | 22 | control without an LLM: M9's top 10 sorted by sub to the reader's in-week clicks |
+| 2026-11-30 | ctl_inweek_k10_fusion | val_llm_halfB | 0.6683 | 0.3214 | 0.3435 | 0.4076 | 22 | control fusion with M9 (cos_mean, w = 0.3, both chosen on half A); vs M9 +0.0005 AUC (p = 0.58); c0+log fusion minus this +0.0071 AUC (p = 0.0095) |
+| 2026-11-30 | ctl_inweek_cos_mean_k10_fusion | val_llm_halfB | 0.6683 | 0.3214 | 0.3435 | 0.4076 | 22 | for the record: control fusion with cos_mean at its best half-A weight; vs M9 +0.0005 AUC (p = 0.58) |
+| 2026-11-30 | ctl_inweek_cos_max_k10_fusion | val_llm_halfB | 0.6678 | 0.3209 | 0.3445 | 0.4068 | 22 | for the record: control fusion with cos_max at its best half-A weight; vs M9 −0.0000 AUC (p = 0.84) |
+| 2026-11-30 | ctl_inweek_cat_k10_fusion | val_llm_halfB | 0.6673 | 0.3147 | 0.3405 | 0.4021 | 22 | for the record: control fusion with cat at its best half-A weight; vs M9 −0.0005 AUC (p = 0.54) |
+| 2026-11-30 | ctl_inweek_sub_k10_fusion | val_llm_halfB | 0.6656 | 0.3183 | 0.3429 | 0.4053 | 22 | for the record: control fusion with sub at its best half-A weight; vs M9 −0.0022 AUC (p = 0.12) |
+| 2026-11-30 | llm_r3+log+h50_k10_mimo-v2.6-pro | val_llm | 0.6658 | 0.3174 | 0.3429 | 0.4034 | 22 | MiMo reranks M9's top 10, prompt r3 + in-week clicks + the last 50 history articles; vs r3+log −0.0001 AUC (p = 0.75); vs M9 +0.0056 AUC (p = 0.16) |
+| 2026-11-30 | llm_r3+log+h50_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6735 | 0.3278 | 0.3577 | 0.4132 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0057 AUC (p = 0.068); vs r3+log fusion −0.0005 AUC (p = 0.45) |
+| 2026-11-30 | llm_r3+log+prof_k10_mimo-v2.6-pro | val_llm | 0.6667 | 0.3193 | 0.3455 | 0.4049 | 22 | MiMo reranks M9's top 10, prompt r3 + in-week clicks + a topic profile of the whole history; vs r3+log +0.0008 AUC (p = 0.62); vs M9 +0.0065 AUC (p = 0.41) |
+| 2026-11-30 | llm_r3+log+prof_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6750 | 0.3247 | 0.3549 | 0.4107 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0072 AUC (p = 0.07); vs r3+log fusion +0.0010 AUC (p = 0.73) |
+| 2026-11-30 | llm_r3+log+sc_k10_mimo-v2.6-pro | val_llm | 0.6646 | 0.3201 | 0.3452 | 0.4054 | 22 | MiMo reranks M9's top 10, prompt r3+log with a 0-10 score per candidate, ordered by the ranking; vs r3+log −0.0013 AUC (p = 0.83); vs M9 +0.0044 AUC (p = 0.21) |
+| 2026-11-30 | llm_r3+log+sc_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6693 | 0.3259 | 0.3553 | 0.4117 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0015 AUC (p = 0.17); vs r3+log fusion −0.0047 AUC (p = 0.9) |
+| 2026-11-30 | llm_r3+log+sc_k10_mimo-v2.6-pro_sc | val_llm | 0.6658 | 0.3214 | 0.3476 | 0.4068 | 22 | MiMo reranks M9's top 10, prompt r3+log with a 0-10 score per candidate, ordered by the scores (ties in M9's order); vs r3+log −0.0000 AUC (p = 0.26); vs M9 +0.0056 AUC (p = 0.17) |
+| 2026-11-30 | llm_r3+log+sc_k10_mimo-v2.6-pro_sc_fusion | val_llm_halfB | 0.6704 | 0.3272 | 0.3551 | 0.4127 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0026 AUC (p = 0.1); vs r3+log fusion −0.0036 AUC (p = 0.72) |
+| 2026-12-01 | llm_r3+log+m9o_k10_mimo-v2.6-pro | val_llm | 0.6685 | 0.3232 | 0.3498 | 0.4082 | 22 | MiMo reranks M9's top 10, prompt r3+log with the candidates in M9's order (unshuffled, stated in the prompt); vs r3+log +0.0026 AUC (p = 0.35); vs M9 +0.0083 AUC (p = 0.14) |
+| 2026-12-01 | llm_r3+log+m9o_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6696 | 0.3219 | 0.3491 | 0.4086 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0018 AUC (p = 0.53); vs r3+log fusion −0.0044 AUC (p = 0.27) |
+| 2026-12-01 | llm_r3+log+ex_k10_mimo-v2.6-pro | val_llm | 0.6623 | 0.3156 | 0.3412 | 0.4019 | 22 | MiMo reranks M9's top 10, prompt r3+log with four Nov 13 impressions of other readers as examples; vs r3+log −0.0035 AUC (p = 0.56); vs M9 +0.0021 AUC (p = 0.36) |
+| 2026-12-01 | llm_r3+log+ex_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6675 | 0.3198 | 0.3489 | 0.4064 | 22 | fusion with M9, w chosen on half A; vs M9 −0.0003 AUC (p = 0.24); vs r3+log fusion −0.0065 AUC (p = 0.5) |
+| 2026-12-01 | llm_r3+log+td_k10_mimo-v2.6-pro | val_llm | 0.6658 | 0.3169 | 0.3406 | 0.4028 | 22 | MiMo reranks M9's top 10, prompt r3+log with the weekday, date and clock time of the impression; vs r3+log −0.0000 AUC (p = 0.39); vs M9 +0.0056 AUC (p = 0.49) |
+| 2026-12-01 | llm_r3+log+td_k10_mimo-v2.6-pro_fusion | val_llm_halfB | 0.6749 | 0.3272 | 0.3552 | 0.4125 | 22 | fusion with M9, w chosen on half A; vs M9 +0.0071 AUC (p = 0.14); vs r3+log fusion +0.0009 AUC (p = 0.8) |
 
 **Internal validation (Nov 14, 431,517 impressions; scikit-learn nDCG, not `mind_eval`; not comparable with the table above):**
 

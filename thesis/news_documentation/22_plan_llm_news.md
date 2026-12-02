@@ -1,6 +1,6 @@
 # 22. Plan: LLM methods on MIND (draft)
 
-**Date:** 2026-11-28 · **Status:** draft, nothing run · **Builds on:** doc 05 (N3–N5, N8, N9), doc 06 (LLM samples), pre-registration §3 row M10+ (LLM methods left out of the final test, to get their own pre-registration)
+**Date:** 2026-11-28 · **Status:** label pilot (§9) and L3 reranking (§10–14) run; new-user plan (§15) run, results in §17; LLMs-in-the-stack plan (§16) not run; input ladder (§18) steps 0–3 run, results in §19–25 (with a control without an LLM and a run-to-run noise check) · **Builds on:** doc 05 (N3–N5, N8, N9), doc 06 (LLM samples), pre-registration §3 row M10+ (LLM methods left out of the final test, to get their own pre-registration)
 
 ## 1. Starting point
 
@@ -126,6 +126,8 @@ Free generation (N6) is left out: an LLM cannot know articles published after it
 - **Metrics:** AUC, MRR and nDCG@5/10 of the whole impression, per history group and per list length; paired Wilcoxon against M9 and M1 on the same impressions.
 
 ### L4 — Typed constraints (N8)
+
+**Dropped (decision of 2026-11-30):** typed requests are covered in the movie study, and the news study does not have to repeat every part of it. L4 is not run; the plan below is kept as a record.
 
 - **Requests:** 50 typed requests written before testing (topic: "only sports"; avoidance: "no politics", "nothing violent or sad"; kind: "no gossip").
 - **Methods:**
@@ -443,3 +445,981 @@ The pilot's accuracy numbers (20 impressions) are too few to read and are not re
 - **Against M1:** AUC +0.0575 (p = 4e-19); level for empty histories (−0.0120, p = 0.46).
 - **Fusion with M9:** w = 0.7 chosen on half A (half-A AUC 0.6541 against 0.6526 at w = 0); half B AUC 0.6659 against M9's 0.6678 (−0.0019, p = 0.96), nDCG@10 −0.0076 (p = 0.36). No gain.
 - **Reading:** as in the movie study's reranking of a strong base (doc 13 there: thinking helped only when reranking popularity), reasoning does not help an LLM reorder a strong model's top 10 for news. The L3 run order of §3 is complete; the setting for the pre-registration is MiMo V2.6 Pro, r3, K = 10, reasoning off.
+
+## 15. Plan: the LLM for readers with no history (written 2026-11-29; run, results in §17)
+
+**Why:** in every L3 run, the LLM was level with or better than its base for empty histories and worse for histories > 10 (§11–14). With 500 empty-history impressions per run, this group's comparisons are too small to settle the question. This section tests that group on its own.
+
+**What "no history" means here:**
+- **It means an empty history field, not a fully new reader.** 80.2% of the 11,393 empty-history impressions on Nov 14 belong to users who clicked something in Nov 9–13 impressions (80.5% on dev).
+- **So the thesis says "empty history field", not "new user".**
+
+**Sample (`val_new`):**
+- **Size:** 2,000 of the 11,393 empty-history impressions of Nov 14, drawn with seed 42. All 11,393 are evaluable.
+- **Overlap:** drawn by `npr.build_new_samples` into `output/news/protocol/sample_val_new.csv`. It contains all 500 empty-history impressions of `val_llm`: same seed, same pool, and numpy's draw without replacement keeps the first 500. Both samples are val, so this does no harm. The existing `val_llm` answers are on M9's top 10, not M1's, so none are reused.
+- **Lists:** mean length 39.9 candidates, median 26.
+
+**Base ranking:**
+- **The base is popularity M1 (`cum_ctr`),** the strongest model for empty histories (§11).
+- **The LLM reranks M1's top K,** shown in random order (seed 42 + impression id), as in §10.
+
+**K is a factor: K = 10, 20 and 50.**
+- **Why:** at K = 10 the LLM cannot reach most clicks. The clicks inside M1's top K, over the 17,828 clicks of the 11,393 Nov 14 empty-history impressions:
+
+  | K | Clicks inside M1's top K | Lists of K or fewer candidates |
+  |---|---|---|
+  | 10 | 47.1% | 22.2% |
+  | 20 | 66.5% | 41.8% |
+  | 50 | 88.8% | 72.6% |
+
+- **Why the K = 20 result on M9 (§12) does not settle it:** there, K = 20 was worse than K = 10 (AUC −0.0112, p = 2e-9), but the base was strong. M1 is weak for empty histories (AUC 0.6197 in group 0, §13), so there is more to fix deeper in its list.
+- **The counter-risk:** longer lists are harder for the LLM (attention to items deep in the list, position bias, more ids to return). The parse status is reported per K.
+- **At K = 50,** the LLM sees the whole list for 72.6% of impressions, with 28.1 candidates shown on average.
+
+**Prompts** (reasoning off):
+
+| Version | Candidate side |
+|---|---|
+| n1 | title, category / subcategory, first sentence of the abstract (r2 without the user part) |
+| n2 | as n1 + click rate so far and article age (r3 without the user part) |
+
+- **n1** asks what the LLM knows about news value on its own.
+- **n2** asks whether it adds anything to the numbers popularity already uses.
+- **In code,** these are r2 and r3 of §10 on impressions with an empty history, which already get no user part.
+
+**Models:**
+- **MiMo V2.6 Pro, the full grid:** n1 and n2 × K = 10 / 20 / 50. It is the chosen setting (§12).
+- **DeepSeek V4.1 Flash, second model:** the better prompt × K = 10 / 20 / 50. It checks that the K effect is not one model's.
+- **gemma4:31b (cloud), third model, optional:** the better prompt × K = 10 / 20 / 50.
+  - **Why it:** another maker (Google), and a smaller model.
+  - **Pilot record:** all 300 answers readable in the label pilot (§9; they come in code fences, which `parse` removes).
+- **Not used:** Kimi K3.1 Pro would cost $37.73 for the full grid, against $7.27 for MiMo.
+
+**Compared on `val_new`:**
+- **Bases:** M1, M9, and the fine-tuned stack (`sdft_add_l3_mean`).
+- **LLM:** the LLM's order with n1 and with n2.
+- **Fusion with M1:** weight chosen on half A by AUC, reported on half B (as §10).
+- **Metrics:** AUC, MRR and nDCG@5/10, with the same paired test (`npr.compare`).
+
+**Slice: new candidates:**
+- **Definition:** candidates never shown before the impression (`cum_shows` = 0).
+- **How common they are** in empty-history impressions on Nov 14:
+  - 6.4% of the candidate slots and 7.9% of the clicks;
+  - 5,251 of the 11,393 impressions contain one, and 1,219 have a click on one.
+- **Why this slice:** popularity knows nothing about these articles, but the LLM can read their text.
+- **Reported:**
+  - the rank of the new candidates under M1 and under the LLM;
+  - AUC within the impressions that have a click on a new candidate.
+
+**Free generation stays out (as §2):**
+- MIND can only score the candidates in the impression list.
+- An LLM cannot know articles published after its training.
+- The thesis states this as a limit of offline news evaluation, not as an idea left untested.
+
+**Cost estimate** (per 2,000 impressions, listed prices; `news/llm_new_user_cost.py`, output in `output/news/llm_rerank/new_user_cost_estimate_2026-11-29.txt`):
+- **How it is estimated:** billed tokens per shown candidate, fitted on the 500 empty-history rows of the existing caches. For MiMo, in = 70 + 80.9 per candidate and out = 3.3 + 3.19 per candidate. DeepSeek's K = 10 and K = 20 fits agree (77.1 and 75.1 input tokens per candidate).
+- **The pilot replaces these numbers.**
+
+| Model | K = 10, n2 / n1 | K = 20, n2 / n1 | K = 50, n2 / n1 |
+|---|---|---|---|
+| MiMo V2.6 Pro | $0.75 / $0.56 | $1.27 / $0.92 | $2.20 / $1.57 |
+| DeepSeek V4.1 Flash | $0.53 / $0.40 | $0.88 / $0.66 | $1.52 / $1.12 |
+| gemma4:31b (cloud) | $0.25 / $0.19 | $0.42 / $0.31 | $0.73 / $0.53 |
+
+**Totals:**
+- **MiMo full grid:** $7.27.
+- **DeepSeek, the better prompt, three K:** at most $2.93 (n2).
+- **gemma4, the same:** at most $1.40.
+- **All three:** under $12, plus the pilots.
+
+**Pilot (2026-11-29; n2 = `r3`, K = 50, M1's top list, the first 20 impressions of `val_new`):**
+- **Run:**
+  - `LLM_RERANK_SAMPLE=val_new LLM_RERANK_BASE=m1 LLM_RERANK_MODEL=<model> python news/llm_rerank.py pilot r3 50`
+  - log: `output/news/llm_rerank/pilot_val-new_r3_k50.log`
+- **Lists:** 23.6 candidates shown on average (2 to 50).
+- **Answers:** 20 / 20 "ok" for every model; none repaired or unreadable at K = 50.
+
+| Model | Tokens in / out per impression | Cost per 2,000 (pilot rate) | Seconds per call |
+|---|---|---|---|
+| MiMo V2.6 Pro | 1,864 / 91 | $1.78 | 2.77 |
+| DeepSeek V4.1 Flash | 1,786 / 70 | $1.24 | 2.59 |
+| gemma4:31b (cloud) | 1,875 / 119 | $0.62 | 2.66 |
+
+- **The cost estimate holds, slightly high:** the pilot lists are shorter than the sample's mean of 28.1 shown, and the tokens per shown candidate are close to the fit.
+- **Metrics on 20 impressions are not a result.** They only show that the scoring runs end to end:
+  - AUC: M1 0.7133, MiMo 0.7224, DeepSeek 0.7225, gemma4 0.6977;
+  - M9 0.5245 and the fine-tuned stack 0.5697 on the same 20.
+
+**Order:**
+1. a 20-impression pilot per model and K = 50 (tokens, parse status);
+2. MiMo n1 and n2 × K = 10 / 20 / 50 on `val_new`;
+3. choose the better prompt (AUC on half A), then run DeepSeek and gemma4 with it;
+4. fusion with M1 for every run;
+5. the new-candidate slice.
+
+**Into the pre-registration:**
+- **The better prompt and K** (chosen on half A, reported on half B).
+- **One hypothesis:** "the LLM, or the LLM fused with M1, beats M1 for empty histories". It is tested on the 2,500 empty-history impressions of `dev_llm`.
+
+## 16. Plan: LLMs inside the stack, levels 1–3 (written 2026-11-29, nothing run)
+
+**Aim:**
+- **So far the LLM has only reranked the stack's output.** This plan tests it as a part of the stack, at each level.
+- **The level or levels are chosen at the end,** from val results only, and frozen in the LLM pre-registration before any `dev_llm` call.
+
+**What scales and what does not:**
+- **Cost per impression:** about $0.00044 (MiMo, r3, K = 10; $0.88 per 2,000, §12).
+- **Sizes:** from `news/llm_plan_counts.py`; the output is in `output/news/llm_rerank/plan_counts_2026-11-29.txt`.
+
+| What gets an LLM call | Count | Estimate |
+|---|---|---|
+| Every article (labels or an article score, design B of §5) | 130,379 articles | $3.87–7.74 |
+| Every impression of Nov 13 + Nov 14 + dev + test | 453,494 + 431,517 + 376,471 + 2,370,727 | about $1,600 |
+| Of these, test alone (needed for the leaderboard) | 2,370,727 | about $1,040 |
+| Empty-history impressions only, same four days | 11,008 + 11,393 + 11,270 + 29,108 | about $28 |
+| Fixed samples only (`val_llm`, `dev_llm`, a Nov 13 sample for training) | 2,000 + 10,000 + about 10,000 | about $10 |
+
+- **Per-article methods** fit every level and can go to the leaderboard.
+- **Per-impression methods** can go to the leaderboard only for empty histories. For all users, they can be tested on the fixed samples only.
+
+**Level 1: new level-1 inputs from per-article LLM output:**
+- **1a, labels as features:**
+  - The L1 labels become inputs of the tree models (`lgbm15`, `lgbm_binary`, `lgbm_mono`, `xgb_rank`). These are tone, sensitive content, kind and headline style, from design B.
+  - They come with a user–label match, from the label share of the user's history, as in L2.
+  - **Prior:** about 0 in the movie study (§3 L2).
+- **1b, LLM article score, as a new level-1 model:**
+  - **The call:** one per article, asking how likely a general reader is to click it (0–10), from the title and abstract only, with no user.
+  - **Why:** it can help where popularity knows nothing, for new candidates and empty histories.
+  - **Fit:** it is fit and scored like the other level-1 models (fit on Nov 9–12, scores on Nov 13 and Nov 14).
+- **Check before using either:** do the inputs add information beyond category, subcategory and popularity? Measured by the level-1 model's own val AUC and its correlation with `pop` and `content`.
+
+**Level 2: the LLM's order as a level-2 input:**
+- **2a, LLM rank of the top 10 as a feature:**
+  - **The feature:** "not in the top 10" is its own value. It sits next to the level-1 scores and the history group.
+  - **Training needs Nov 13 answers:** level 2 is trained on Nov 13. The base there is the top 10 of the day-split level-2 stack, scored without the LLM.
+  - **Scope (a), empty histories only:** about $28 for the four days, so a leaderboard run is possible.
+  - **Scope (b), all groups, on the fixed samples only:**
+    - train on a 10,000-impression Nov 13 sample;
+    - val and dev come from `val_llm` and `dev_llm`.
+  - **Why level 2:** it can learn the finding of §11–14 by itself, trusting the LLM for short or empty histories and not for long ones.
+- **2b, labels as level-2 inputs:** this is L2 of §3, with its cost condition unchanged.
+
+**Level 3: the LLM's order as one more member of the final combination:**
+- **3a, one weight for all impressions:** the fusion of §10–14 is already this test. No fusion beat its base on half B.
+- **3b, a weight per history group:**
+  - **How:** the fusion weight is chosen on half A separately for each history group, then checked on half B.
+  - **Cost:** no new LLM calls; it reuses the existing caches (MiMo r3 K = 10 on M9 and on the fine-tuned stack).
+  - **Order:** it runs first.
+- **3c, a switch:** the LLM order for empty histories only, the base order otherwise. It is the special case of 3b with w = 0 outside group 0.
+
+**Order of experiments** (cheapest first; each uses val only):
+1. 3b and 3c on the existing caches ($0).
+2. The new-user plan (§15, under $12 with three models).
+3. 1b and 1a on the 4,976 sample candidates (about $0.15–0.30, §5). On all articles only if the sample shows information beyond MIND.
+4. 2a scope (a), empty histories (about $28).
+5. 2a scope (b), only if (a) or 3b shows a gain.
+
+**Rule for adding an LLM to a level:**
+- **Threshold, as in L2:** adopted only with ≥ +0.005 val AUC over the same stack without it, on held-out data:
+  - half B of the fixed samples for levels 2–3;
+  - Nov 14 for level 1.
+- **No group may lose:** it must not be significantly worse for any history group.
+- **More than one level:** if several pass, their combination is tested on val as one more run before the freeze.
+- **If none passes:** "no LLM in the stack" is the frozen setting, and the thesis reports it as the result.
+- **Freeze and test:** the chosen levels and hypotheses go into the one LLM pre-registration (§4) and are scored once on `dev_llm`.
+- **Leaderboard:** any leaderboard version (per-article methods, or empty histories only) is submitted after that, by the user.
+
+## 17. Results: the LLM for readers with no history (`val_new`, 2026-11-29)
+
+**Runs:** the plan of §15, with MiMo V2.6 Pro reranking M1's top K (`LLM_RERANK_SAMPLE=val_new LLM_RERANK_BASE=m1`).
+- **Logs:**
+  - `output/news/llm_rerank/run_mimo_val-new_<prompt>_k<K>.log`;
+  - `report_mimo_val-new.log`.
+- **Names:** results are under `output/news/results/val_new/` and `val_new_halfB/`. Names are `llm_<prompt>_k<K>_mimo-v2.6-pro_on-m1`, where n1 = `r2` and n2 = `r3`.
+
+**Answers, cost and time:**
+
+| Run | ok / repaired / salvaged (of 2,000) | Tokens in / out | Cost per 2,000 | Seconds per call |
+|---|---|---|---|---|
+| n1, K = 10 | 2,000 / 0 / 0 | 553 / 32 | $0.54 | 3.08 |
+| n1, K = 20 | 1,998 / 2 / 0 | 881 / 59 | $0.87 | 3.15 |
+| n1, K = 50 | 1,990 / 4 / 6 | 1,449 / 107 | $1.45 | 3.27 |
+| n2, K = 10 | 2,000 / 0 / 0 | 805 / 32 | $0.76 | 3.08 |
+| n2, K = 20 | 1,998 / 2 / 0 | 1,320 / 59 | $1.25 | 3.14 |
+| n2, K = 50 | 1,967 / 7 / 26 | 2,213 / 108 | $2.11 | 3.28 |
+
+- **"Salvaged":** the answer was broken JSON, almost always a missing closing `]`, and the numbers were read from the text (`parse`).
+- **Where it happens:** only at K = 50, in 0.3% (n1) and 1.3% (n2) of the answers.
+- **Total cost:** MiMo's grid cost $6.97, against the estimate of $7.27 (§15).
+
+**All 2,000 impressions (LLM order on M1's top K; paired test against M1):**
+
+| Run | AUC | nDCG@10 | AUC vs M1 (CI; p) | nDCG@10 vs M1 (p) |
+|---|---|---|---|---|
+| M1 (`cum_ctr`, the base) | **0.6045** | 0.3222 | | |
+| M9 (`sd_na_l3_mean`) | 0.5975 | 0.3274 | | |
+| Fine-tuned stack (`sdft_add_l3_mean`) | 0.5977 | **0.3299** | | |
+| n1, K = 10 | 0.5909 | 0.3147 | −0.0136 (−0.0249 to −0.0023; p = 0.011) | −0.0076 (p = 0.040) |
+| n1, K = 20 | 0.5838 | 0.3079 | −0.0207 (−0.0344 to −0.0070; p = 3e-4) | −0.0143 (p = 0.004) |
+| n1, K = 50 | 0.5653 | 0.2963 | −0.0392 (−0.0550 to −0.0233; p = 2e-8) | −0.0259 (p = 8e-6) |
+| n2, K = 10 | 0.6059 | 0.3205 | +0.0015 (−0.0049 to +0.0079; p = 0.26) | −0.0018 (p = 0.071) |
+| n2, K = 20 | **0.6093** | 0.3207 | +0.0049 (−0.0029 to +0.0126; p = 0.41) | −0.0015 (p = 0.24) |
+| n2, K = 50 | 0.6042 | 0.3188 | −0.0003 (−0.0094 to +0.0088; p = 0.19) | −0.0034 (p = 0.20) |
+
+**Choice on half A** (LLM alone, w = 1 of the fusion grid):
+
+| | K = 10 | K = 20 | K = 50 |
+|---|---|---|---|
+| n1 | 0.5961 | 0.5966 | 0.5730 |
+| n2 | 0.6014 | **0.6027** | 0.5981 |
+
+- **The choice:** n2 at K = 20. M1 as ranks (w = 0) is 0.5918 on half A.
+- **Half A and half B disagree in size.** On half B, the same n2 K = 20 order has 0.6160 against M1-as-ranks 0.6167. A 1,000-impression half moves this difference by about 0.01, so only the paired tests on all 2,000 count.
+- **Ties:** M1 as ranks breaks ties between equal click rates in file order. That costs 0.0017 AUC on half B (0.6167 against M1's own 0.6184), and the paired tests use M1's own scores.
+
+**Fusion with M1** (w chosen on half A, reported on half B):
+
+| Run | w | Half-B AUC | vs M1 0.6184 (p) | Half-B nDCG@10 | vs M1 0.3232 (p) |
+|---|---|---|---|---|---|
+| n1, K = 10 | 0.7 | 0.5931 | −0.0253 (p = 0.001) | 0.3115 | −0.0116 (p = 0.032) |
+| n1, K = 20 | 0.6 | 0.5947 | −0.0237 (p = 0.001) | 0.3126 | −0.0106 (p = 0.13) |
+| n1, K = 50 | 0.4 | 0.6121 | −0.0063 (p = 0.22) | 0.3204 | −0.0028 (p = 0.57) |
+| n2, K = 10 | 0.7 | 0.6116 | −0.0068 (p = 0.12) | 0.3211 | −0.0021 (p = 0.24) |
+| n2, K = 20 | 0.6 | **0.6195** | +0.0011 (p = 0.93) | 0.3226 | −0.0006 (p = 0.77) |
+| n2, K = 50 | 0.6 | 0.6174 | −0.0010 (p = 0.54) | 0.3223 | −0.0008 (p = 0.71) |
+
+**New candidates** (never shown before; `news/llm_new_user_slice.py`, `slice_new_candidates_mimo-v2.6-pro.csv`):
+- **Size:** 4,854 of the candidate slots (6.1%) are new, with 240 clicks in 211 impressions. The slice is small, so it is indicative only.
+- **Rank percentile:** 0 is the top of the impression, 1 the bottom.
+
+| Method | Clicked new: rank percentile | Clicked new: share in top 10 | AUC on the 211 impressions | vs M1 (p) |
+|---|---|---|---|---|
+| M1 (base) | 0.286 | 0.525 | 0.6829 | |
+| M9 | 0.321 | 0.579 | 0.6361 | −0.0468 (p = 0.14) |
+| Fine-tuned stack | 0.303 | **0.604** | 0.6542 | −0.0287 (p = 0.90) |
+| n1, K = 10 | 0.363 | 0.525 | 0.6036 | −0.0793 (p = 0.018) |
+| n1, K = 20 | 0.403 | 0.467 | 0.5749 | −0.1080 (p = 3e-4) |
+| n1, K = 50 | 0.477 | 0.458 | 0.5106 | −0.1723 (p = 3e-8) |
+| n2, K = 10 | **0.274** | 0.525 | **0.6884** | +0.0054 (p = 0.39) |
+| n2, K = 20 | 0.291 | 0.529 | 0.6726 | −0.0103 (p = 0.58) |
+| n2, K = 50 | 0.350 | 0.517 | 0.6208 | −0.0621 (p = 0.003) |
+
+**Reading (MiMo):**
+- **For empty histories, the LLM does not beat popularity.** At best, n2 at K = 20 is level with M1 (+0.0049 AUC, p = 0.41), and its fusion with M1 is level on half B (+0.0011, p = 0.93). The stacks (M9, fine-tuned) are not better than M1 here either.
+- **From the text alone (n1), the LLM is worse than popularity, and worse the more it sees:** −0.0136 at K = 10, −0.0207 at K = 20, −0.0392 at K = 50. A longer list gives it more room to move clicked articles down.
+- **With the click counts in the prompt (n2), it is level with M1 at every K.** Its answer stays close to the numbers it is given. So what it adds is the numbers, not its own judgement of news value.
+- **The idea that a longer list lets the LLM find what popularity missed is not supported.**
+  - At K = 50 the LLM sees 88.8% of the clicks (§15), but neither prompt gains.
+  - On new articles, the text-only LLM pushes clicked new articles down: rank percentile 0.286 under M1 against 0.477 at K = 50.
+  - With the counts (n2), it keeps them where M1 had them at K = 10 and 20, and pushes them down at K = 50 (slice AUC −0.0621, p = 0.003).
+- **With the earlier runs:** "the LLM is level with popularity for empty histories" (§11–14) holds on a sample four times larger and with popularity as the base. It is level, not better.
+
+### Second and third model: DeepSeek V4.1 Flash and gemma4:31b (n2, K = 10 / 20 / 50)
+
+**Runs:** the same setting with n2 only. They ran at the same time as MiMo's grid (12 lanes), with no failed calls.
+- **Logs:**
+  - `run_<model>_val-new_r3_k<K>.log`;
+  - `report_deepseek_gemma4_val-new.log`;
+  - `report_gemma4_k50_val-new.log`.
+- **Names:** `llm_r3_k<K>_on-m1` (DeepSeek) and `llm_r3_k<K>_gemma4_on-m1`.
+
+**Answers, cost and time:**
+
+| Run | ok / repaired / salvaged (of 2,000) | Tokens in / out | Cost per 2,000 | Seconds per call |
+|---|---|---|---|---|
+| DeepSeek, K = 10 | 2,000 / 0 / 0 | 773 / 31 | $0.54 | 3.00 |
+| DeepSeek, K = 20 | 1,999 / 1 / 0 | 1,268 / 52 | $0.88 | 3.04 |
+| DeepSeek, K = 50 | 1,997 / 3 / 0 | 2,124 / 83 | $1.47 | 3.08 |
+| gemma4, K = 10 | 2,000 / 0 / 0 | 814 / 40 | $0.26 | 2.98 |
+| gemma4, K = 20 | 1,981 / 1 / 18 | 1,330 / 74 | $0.43 | 3.03 |
+| gemma4, K = 50 | 1,885 / 94 / 21 | 2,221 / 917 | $1.36 | 4.23 |
+
+- **gemma4 fails the reliability rule at K = 50:** 5.8% of its answers needed repair or salvage, against the < 1% rule of §9.
+- **Runaway answers:** 12 of its K = 50 answers ran away, repeating numbers for more than 1,000 output tokens. The longest was 258,499 tokens and took 465 seconds. These 12 answers are 85% of the run's output tokens; the median answer is 123 tokens.
+- **DeepSeek is the cleanest model** at every K: 4 repaired answers in 6,000.
+- **Total cost of §17:** $2.90 (DeepSeek) + $2.05 (gemma4) + $6.97 (MiMo) = $11.92, plus under $0.04 for the pilots.
+
+**All 2,000 impressions (paired test against M1 0.6045):**
+
+| Run | AUC | nDCG@10 | AUC vs M1 (CI; p) | nDCG@10 vs M1 (p) | Half A, LLM alone |
+|---|---|---|---|---|---|
+| MiMo n2, K = 10 | 0.6059 | 0.3205 | +0.0015 (−0.0049 to +0.0079; p = 0.26) | −0.0018 (p = 0.071) | 0.6014 |
+| MiMo n2, K = 20 | **0.6093** | 0.3207 | +0.0049 (−0.0029 to +0.0126; p = 0.41) | −0.0015 (p = 0.24) | **0.6027** |
+| MiMo n2, K = 50 | 0.6042 | 0.3188 | −0.0003 (−0.0094 to +0.0088; p = 0.19) | −0.0034 (p = 0.20) | 0.5981 |
+| DeepSeek, K = 10 | 0.6040 | 0.3201 | −0.0005 (−0.0074 to +0.0064; p = 0.11) | −0.0021 (p = 0.022) | 0.5994 |
+| DeepSeek, K = 20 | 0.6050 | 0.3192 | +0.0006 (−0.0079 to +0.0090; p = 0.26) | −0.0030 (p = 0.25) | 0.6006 |
+| DeepSeek, K = 50 | 0.5975 | 0.3179 | −0.0069 (−0.0167 to +0.0028; p = 0.023) | −0.0043 (p = 0.26) | 0.5921 |
+| gemma4, K = 10 | 0.6045 | 0.3209 | +0.0001 (−0.0060 to +0.0062; p = 0.17) | −0.0013 (p = 0.017) | 0.5993 |
+| gemma4, K = 20 | 0.6014 | 0.3198 | −0.0030 (−0.0101 to +0.0041; p = 0.12) | −0.0024 (p = 0.047) | 0.5920 |
+| gemma4, K = 50 | 0.5971 | **0.3227** | −0.0074 (−0.0155 to +0.0008; p = 0.067) | +0.0004 (p = 0.34) | 0.5849 |
+
+The Wilcoxon p and the interval can disagree (for example DeepSeek K = 10 nDCG@10: p = 0.022, interval around 0). The test counts which impressions differ, not by how much. Neither shows a gain.
+
+**Fusion with M1 on half B** (M1 0.6184): every fusion is level with or below M1.
+- **DeepSeek:** −0.0074 (p = 0.45), −0.0035 (p = 0.66), −0.0057 (p = 0.37) at K = 10 / 20 / 50.
+- **gemma4:** −0.0059 (p = 0.058), −0.0067 (p = 0.11), −0.0058 (p = 0.60).
+
+**New candidates** (`slice_new_candidates_<model>.csv`; 240 clicks in 211 impressions, as above):
+
+| Run | Clicked new: rank percentile | Share in top 10 | Slice AUC | vs M1 0.6829 (p) |
+|---|---|---|---|---|
+| DeepSeek, K = 10 | **0.264** | 0.525 | **0.6985** | +0.0155 (p = 0.43) |
+| DeepSeek, K = 20 | 0.266 | **0.592** | 0.6946 | +0.0116 (p = 0.64) |
+| DeepSeek, K = 50 | 0.308 | 0.550 | 0.6524 | −0.0305 (p = 0.085) |
+| gemma4, K = 10 | 0.266 | 0.525 | 0.6948 | +0.0119 (p = 0.60) |
+| gemma4, K = 20 | 0.296 | 0.533 | 0.6683 | −0.0146 (p = 0.20) |
+| gemma4, K = 50 | 0.346 | 0.483 | 0.6244 | −0.0585 (p = 0.0013) |
+
+**Reading (three models):**
+- **The result does not depend on the model.** With the click counts (n2), every model is level with popularity at K = 10 and 20. At K = 50 every model is at or below popularity, significantly so for DeepSeek (p = 0.023).
+- **No fusion beats M1 on half B** for any model or K.
+- **K = 50 is worse than K = 20 for all three models.** The longer list reaches more clicks (§15) but the LLMs order it worse. For gemma4 it also breaks the answer format.
+- **New candidates:** at K = 10–20, the models keep clicked new articles about where popularity has them (rank percentile 0.264–0.296 against 0.286; slice AUC differences −0.0146 to +0.0155), and no difference is significant on 211 impressions. At K = 50 every model pushes them down (significantly for MiMo and gemma4).
+- **For the pre-registration (chosen on half A):**
+  - the setting is MiMo n2 at K = 20, the best LLM-alone order on half A (0.6027); DeepSeek's best is also K = 20 (0.6006), gemma4's is K = 10 (0.5993);
+  - the hypothesis to test on the 2,500 empty-history impressions of `dev_llm` is "level with M1", not "better than M1".
+
+## 18. Plan: the input ladder (written 2026-11-30, before any run; results in §19–25)
+
+**Why:**
+- **The input is the variable we have tested least.** Across models, bases, K and reasoning, the only change that clearly helped was an input change: the click numbers of r3.
+- **So, before closing L3:** the LLM gets more input, one step at a time, and each step is measured.
+
+**What the prompts lacked, and three problems in what they had** (measured on `val_llm`):
+- **In-week clicks were never shown.**
+  - MIND's history field is the same for every impression of a user (0.00% of train users have two history lengths) and has no times: it holds the clicks before the logged week.
+  - The clicks a user made during the logged week (Nov 9 until the impression) do have times, and no prompt showed them.
+  - Share of `val_llm` impressions with at least one such earlier click: 88.4% in history group 0 (median 4 clicks), 76.8% in 1–3, 68.8% in 4–10, 94.4% in >10 (median 6).
+  - So most "empty-history" readers did read something this week, and the prompt told the LLM they had no history.
+  - As far as docs 17–21 show, no model in the stack uses these clicks either. A gain from them would partly be a gain from new data, not from the LLM; the thesis has to say so, and the stack could be given the same data later.
+- **Abstracts are cut.** The first-sentence cutter breaks at abbreviations ("a U.S." becomes the whole sentence). 5.3% of the 2,705 candidate articles get a first sentence of 4 words or fewer from a longer abstract, and 4.9% have no abstract.
+- **Thin click rates.** 16.0% of candidate slots show a rate from 1–9 showings (for example "0 times in 1 showings, 0.0%"); 6.5% were never shown.
+- **Long histories are cut.** The prompt shows the last 20 clicks. 18.4% of `val_llm` impressions have more than 20; the median history in group >10 is 34.
+- **Entities are never shown,** although 79.2% of candidates have at least one (mean 2.0).
+- **Abstracts are shown only up to the first sentence** (at most 30 words). The median abstract has 22 words, the 90th percentile 71, and 0.1% have more than 150.
+
+**Fixed setting for every step:**
+- MiMo V2.6 Pro, M9's top 10, `val_llm` (2,000 impressions), shown order and seed as §10, reasoning off.
+- One change per step, so a difference is caused by that change.
+- Prompt names: `c0`, `c0+ent`, and so on. r1–r3 and their caches stay as they are.
+
+**Step 0, cleaned r3 (`c0`)** = r3 with the two fixes agreed on 2026-11-30:
+- **Sentence cutter:** a sentence does not end after an abbreviation ("U.S.", "Dr.", single capitals) and has at least 5 words; otherwise the first 30 words are used.
+- **Thin rates:** below 20 showings the prompt says "too few showings to tell (shown N times so far)" instead of a rate.
+- **Compared with:** r3 (`llm_r3_k10_mimo-v2.6-pro`). This step is the reference for step 1.
+
+**Step 1, one input added to `c0` at a time** (each compared with `c0`):
+
+| Variant | What is added |
+|---|---|
+| `c0+ent` | Wikidata entity names (title and abstract entities) for every candidate and history article |
+| `c0+abs` | the full abstract of every candidate (up to 150 words) instead of the first sentence |
+| `c0+log` | the reader's clicks during the logged week before the impression, with how long before (for example "3 hours earlier"), most recent last, at most 20; shown next to the history field, which is labelled "before this week, no dates" |
+
+**Step 2 and later (decided after step 1):**
+- **Cumulative prompt:** the step-1 inputs that help are combined into one prompt.
+- **Then one at a time on top of it, in this order:**
+  1. a longer history or a category profile for long histories;
+  2. a 0–10 score per candidate instead of an order;
+  3. three or four real Nov 13 impressions with their clicks as examples;
+  4. the time and day of the impression;
+  5. M9's order, unshuffled.
+
+**Rule for keeping an input:**
+- **Choice:** an input is kept if the LLM alone has a higher AUC than the step's reference on half A of `val_llm`. (From step 3c on, replaced by a paired test on all 2,000; see §23.)
+- **Report:** the paired test on all 2,000, by history group, and fusion with M9 on half B, as in §10.
+- **Multiple tests:** with several variants, one p below 0.05 can be chance. The write-up gives the number of variants tried.
+- **The bar for the stack is unchanged:** an LLM input enters the stack only under §16's rule (+0.005 val AUC).
+
+**Leakage check for `c0+log`:**
+- Only clicks from impressions strictly before the impression's time, by the same user, are shown; the impression's own clicks never are.
+- On dev (Nov 15) the same holds with the train-week clicks.
+- On the test set (Nov 16–22) the test labels are hidden, so only clicks up to Nov 15 could be shown.
+
+**Cost:**
+- **Measured reference:** r3 cost $0.88 per 2,000 (§12).
+- **Step-1 prompts are longer:** entities add a few tokens per article; full abstracts add about 25 tokens per candidate; logged clicks add up to 20 lines.
+- **Estimate:** about $1–1.30 per run, so about $4–5 for steps 0–1. A 20-impression pilot per variant comes first.
+
+## 19. Results: the input ladder, step 0 and step 1 (MiMo V2.6 Pro, M9's top 10, `val_llm`; 2026-11-30)
+
+**Runs:**
+- Four prompts (`c0`, `c0+ent`, `c0+abs`, `c0+log`) on all 2,000 impressions, setting as §18.
+- **Answers:** all 8,000 ok; none repaired, salvaged or failed.
+- **Files:**
+  - logs `run_mimo_ladder_<p>_k10.log`, `report_mimo_ladder_<p>_k10.log`, `fusion_mimo_ladder_<p>_k10.log`, `ladder_step1_compare.log`;
+  - paired tests `ladder_compare_<a>_vs_<b>[_halfB]_<metric>.csv`;
+  - results `llm_<p>_k10_mimo-v2.6-pro`.
+
+**Cost:**
+
+| Prompt | Tokens in / out | Cost per 2,000 |
+|---|---|---|
+| `c0` | 955 / 32 | $0.89 |
+| `c0+ent` | 1,127 / 32 | $1.04 |
+| `c0+abs` | 1,032 / 32 | $0.95 |
+| `c0+log` | 1,108 / 32 | $1.02 |
+
+The four runs cost $3.90 in total; seconds per call were 2.89–2.90.
+
+**The choice (half A, LLM order alone; M9 on half A is 0.6526):**
+
+| Prompt | Half A AUC | Reference | Kept by §18's rule? |
+|---|---|---|---|
+| r3 (§10) | 0.6539 | – | – |
+| `c0` | 0.6476 | r3 0.6539 | step 0: lower than r3 |
+| `c0+ent` | 0.6504 | `c0` 0.6476 | yes |
+| `c0+abs` | 0.6496 | `c0` 0.6476 | yes |
+| `c0+log` | **0.6546** | `c0` 0.6476 | yes |
+
+**All 2,000 impressions, paired tests (LLM order alone):**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| `c0` − r3 | −0.0019 (−0.0068 to +0.0030; p = 0.57) | −0.0017 (−0.0066 to +0.0031; p = 0.90) |
+| `c0+ent` − `c0` | +0.0019 (−0.0015 to +0.0053; p = 0.41) | −0.0002 (−0.0040 to +0.0037; p = 0.88) |
+| `c0+abs` − `c0` | +0.0018 (−0.0021 to +0.0056; p = 0.56) | +0.0017 (−0.0021 to +0.0054; p = 0.63) |
+| `c0+log` − `c0` | **+0.0054** (−0.0004 to +0.0113; p = 0.12) | **+0.0095** (+0.0029 to +0.0161; p = 0.093) |
+
+**Against M9 (0.6602 on all 2,000; 0.6678 on half B):**
+
+| Prompt | AUC, all 2,000 | vs M9 AUC (p) | Fusion on half B (w) | Fusion vs M9 AUC (CI; p) | Fusion vs M9 nDCG@10 (p) |
+|---|---|---|---|---|---|
+| r3 (§10) | 0.6606 | +0.0004 (p = 0.41) | 0.6680 (0.6) | +0.0002 (p = 0.93) | – |
+| `c0` | 0.6587 | −0.0015 (p = 0.40) | 0.6713 (0.4) | +0.0035 (−0.0004 to +0.0075; p = 0.046) | −0.0005 (p = 0.22) |
+| `c0+ent` | 0.6605 | +0.0003 (p = 0.61) | 0.6692 (0.6) | +0.0014 (−0.0082 to +0.0110; p = 0.38) | −0.0033 (p = 0.76) |
+| `c0+abs` | 0.6604 | +0.0002 (p = 0.48) | 0.6719 (0.6) | +0.0041 (−0.0055 to +0.0137; p = 0.28) | −0.0022 (p = 0.56) |
+| `c0+log` | **0.6641** | +0.0039 (p = 0.90) | **0.6754** (0.6) | **+0.0076** (−0.0021 to +0.0173; p = 0.020) | **+0.0076** (p = 0.0090) |
+
+**By history group (AUC, LLM order alone, all 2,000; diff vs M9 with p):**
+
+| Group | M9 | `c0` | `c0+ent` | `c0+abs` | `c0+log` |
+|---|---|---|---|---|---|
+| 0 | 0.5994 | 0.6143 (+0.0149; p = 0.54) | 0.6138 (+0.0144; p = 0.85) | 0.6127 (+0.0133; p = 0.81) | **0.6257 (+0.0263; p = 0.035)** |
+| 1–3 | 0.6478 | 0.6505 (+0.0027; p = 0.69) | 0.6508 (+0.0030; p = 0.91) | 0.6554 (+0.0076; p = 0.85) | 0.6600 (+0.0122; p = 0.49) |
+| 4–10 | 0.6688 | 0.6650 (−0.0038; p = 0.92) | 0.6713 (+0.0026; p = 0.44) | 0.6685 (−0.0003; p = 0.78) | 0.6666 (−0.0021; p = 0.92) |
+| >10 | 0.7248 | 0.7048 (−0.0200; p = 0.057) | 0.7062 (−0.0186; p = 0.057) | 0.7052 (−0.0196; p = 0.024) | 0.7041 (−0.0207; p = 0.0045) |
+
+- **`c0+log` against `c0` by group (AUC):** 0 +0.0114 (p = 0.093), 1–3 +0.0094 (p = 0.33), 4–10 +0.0016 (p = 0.65), >10 −0.0007 (p = 0.74).
+- **Its fusion on half B against M9 by group (AUC):** 0 +0.0122 (p = 0.071), 1–3 +0.0204 (p = 0.18), 4–10 +0.0073 (p = 0.078), >10 −0.0080 (p = 0.85).
+
+**Reading:**
+- **The cleanup (step 0) did not help.** `c0` is level with r3 on all 2,000 (p = 0.57) and lower on half A (0.6476 against 0.6539). Neither fix is measurably useful on its own. Since the two fixes were made together, it is not known whether one helped and the other hurt.
+- **Entities and full abstracts help little.** Each is about +0.002 AUC over `c0` (p = 0.41 and 0.56). Both pass §18's rule on half A, but only because `c0` is low: neither is above r3 on half A.
+- **This week's clicks are the one input that clearly moves the result.**
+  - On all 2,000, `c0+log` vs `c0` is +0.0054 AUC and +0.0095 nDCG@10 (the nDCG interval excludes 0; the Wilcoxon p is 0.093).
+  - The gain is in the short histories: +0.011 in group 0 and +0.009 in 1–3, about 0 in 4–10 and >10. This is where the in-week clicks add the most to what the prompt knew.
+  - Alone, `c0+log` is the first LLM order above M9 in group 0 by a significant margin (+0.0263, p = 0.035).
+  - Fused with M9 on half B, it is the first fusion in this document clearly above M9: +0.0076 AUC (p = 0.020; the interval −0.0021 to +0.0173 still includes 0) and +0.0076 nDCG@10 (p = 0.0090).
+- **The long histories stay a weakness.** Every prompt is about −0.02 below M9 in group >10 when the LLM order is used alone; fusion halves this to −0.0080 (p = 0.85).
+- **Caution:**
+  - **Multiple tests:** four variants in step 1, after the L3 runs of §10–17; one p near 0.02 can be chance.
+  - **The data is new, not only the LLM.** No model in the stack sees in-week clicks (§18). The fusion gain may come from the clicks rather than from the LLM. The test is a control without an LLM: give M9 the same clicks as a feature (for example the MiniLM similarity and the category match between a candidate and the reader's in-week clicks) and see whether it gains as much.
+  - **Not yet §16's bar.** +0.0076 is above +0.005, and no group is significantly worse, but this is half B of a 2,000-impression sample chosen among four prompts, not val AUC of the stack.
+
+**Step 2 (by §18's rule):**
+- **The combined prompt is `c0+ent+abs+log`,** since all three inputs beat `c0` on half A.
+- **Estimated cost:** about $1.2 per 2,000. Entities, abstracts and clicks add 172, 77 and 153 tokens over `c0` (955), so the prompt is about 1,360 tokens in.
+- **Run with it:** `r3+log`, the same in-week clicks on top of the uncleaned r3. It separates "the clicks help" from "the cleanup hurt".
+- **The non-LLM control above** costs nothing in API calls and decides how the `c0+log` gain is to be read.
+
+## 20. Input ladder, step 2, and the control without an LLM (2026-11-30)
+
+### 20a. Control: the same in-week clicks, no LLM
+
+**Question:** §19's `c0+log` fusion beat M9 on half B. Is that because of the LLM, or because the in-week clicks are information no stack model uses?
+
+**Setting** (`news/llm_click_control.py`):
+- **Same as the LLM:** `val_llm`, M9's top 10, the same clicks (the last 20 strictly before the impression, the list `+log` shows), and the same fusion code.
+- **The order** is set by a score instead of the LLM. Ties, and readers with no in-week clicks, keep M9's order. Four scorers:
+  - `cos_mean`: the cosine to the mean MiniLM vector of the clicks (title + abstract + entities, the vectors of M2–M9);
+  - `cos_max`: the largest cosine to any one click;
+  - `cat`: the share of clicks in the candidate's category;
+  - `sub`: the share of clicks in its subcategory.
+- **Choice on half A:** the scorer and the weight together, so the control chooses among 44 settings against the LLM's 11. This favours the control.
+- **Files:** log `ctl_inweek_k10.log` and `ctl_inweek_k10_perscorer.log`; grid `ctl_inweek_k10.json`; tests `ctl_compare_*.csv`.
+
+**Half A (AUC; M9 0.6526):**
+
+| Scorer | Order alone (w = 1) | Best fusion (w) |
+|---|---|---|
+| `cos_mean` | 0.6433 | **0.6563 (0.3), chosen** |
+| `cos_max` | 0.6420 | 0.6545 (0.3) |
+| `cat` | 0.6487 | 0.6530 (0.4) |
+| `sub` | 0.6558 | 0.6560 (0.6) |
+| LLM `c0+log` (§19) | 0.6546 | 0.6579 (0.6) |
+
+**All 2,000, the order alone (AUC):**
+
+| Order | AUC | nDCG@10 |
+|---|---|---|
+| M9 | 0.6602 | 0.4032 |
+| `cos_mean` | 0.6432 | 0.3868 |
+| `cos_max` | 0.6408 | 0.3860 |
+| `cat` | 0.6533 | 0.3936 |
+| `sub` | 0.6596 | 0.3997 |
+| LLM `c0+log` | **0.6641** | **0.4046** |
+
+- **The chosen control order against M9:** −0.0170 AUC (p = 0.0041). By group: 0 −0.0044, 1–3 −0.0080, 4–10 −0.0139, >10 −0.0417 (p = 6e-06).
+- **LLM `c0+log` against the chosen control order:** +0.0209 AUC (+0.0102 to +0.0316; p = 0.00043) and +0.0178 nDCG@10 (p = 0.00011). The LLM is ahead in every group: 0 +0.0307, 1–3 +0.0201, 4–10 +0.0118, >10 +0.0210.
+
+**Half B, fusion with M9 (M9 0.6678 AUC, 0.4064 nDCG@10):**
+
+| Fusion | AUC | vs M9 AUC (p) | vs M9 nDCG@10 (p) | LLM `c0+log` fusion minus this, AUC (CI; p) | same, nDCG@10 (p) |
+|---|---|---|---|---|---|
+| `cos_mean`, w = 0.3 (chosen) | 0.6683 | +0.0005 (p = 0.58) | +0.0012 (p = 0.52) | +0.0071 (−0.0025 to +0.0168; p = 0.0095) | +0.0064 (p = 0.017) |
+| `cos_max`, w = 0.3 | 0.6678 | −0.0000 (p = 0.84) | +0.0005 (p = 0.70) | +0.0076 (−0.0020 to +0.0173; p = 0.012) | +0.0071 (p = 0.0070) |
+| `cat`, w = 0.4 | 0.6673 | −0.0005 (p = 0.54) | −0.0043 (p = 0.48) | +0.0081 (−0.0013 to +0.0175; p = 0.0081) | +0.0118 (p = 0.0016) |
+| `sub`, w = 0.6 | 0.6656 | −0.0022 (p = 0.12) | −0.0010 (p = 0.68) | +0.0099 (+0.0000 to +0.0197; p = 0.010) | +0.0086 (p = 0.019) |
+| LLM `c0+log`, w = 0.6 (§19) | **0.6754** | +0.0076 (p = 0.020) | +0.0076 (p = 0.0090) | – | – |
+
+- The rows other than the chosen one are for the record. They were not chosen on half A.
+- **The chosen control fusion against the LLM fusion, by group (AUC):** 0 +0.0120 (p = 0.11), 1–3 +0.0229 (p = 0.038), 4–10 +0.0032 (p = 0.20), >10 −0.0080 (p = 0.87), always the LLM minus the control.
+
+**Reading:**
+- **A similarity rule does not get the gain out of the in-week clicks.** No control fusion is above M9 on half B (−0.0022 to +0.0005). The LLM fusion is above every one of them, by +0.0071 to +0.0099 AUC (p = 0.008–0.012).
+- **The control's half-A gain did not hold.** Its best half-A fusion (0.6563) was close to the LLM's (0.6579), but it fell to M9's level on half B. Choosing among 44 settings on 1,000 impressions overfits.
+- **So the `c0+log` gain is not explained by the new data alone,** as far as simple similarity rules on the same clicks can tell. The LLM reads the clicks in a way these rules do not.
+- **Not tested:**
+  - a learned model, for example M9's stack retrained with in-week-click features (similarity, category share, recency). That would be a stronger control;
+  - recency: the LLM sees how long ago each click was, and the rules ignore it.
+
+### 20b. Step 2: all inputs together, and the clicks on the uncleaned r3
+
+**Runs:**
+- **`c0+ent+abs+log`:** the cumulative prompt §18's rule gave after step 1.
+- **`r3+log`:** the in-week clicks on the uncleaned r3. It separates "the clicks help" from "the cleanup hurt".
+  - `prompt_parts` now accepts `r3+log`.
+  - Its prompt differs from r3 only in the click block, the history label and the task line. This was checked on the two `show` impressions.
+- **Setting:** as §19. All 4,000 answers ok; 20-impression pilots first.
+- **Files:**
+  - logs `run_`, `report_` and `fusion_mimo_ladder_<p>_k10.log`, and `ladder_step2_compare.log`;
+  - tests `ladder_compare_<a>_vs_<b>[_halfB]_<metric>.csv`.
+
+| Prompt | Tokens in / out | Cost per 2,000 |
+|---|---|---|
+| `c0+ent+abs+log` | 1,407 / 32 | $1.28 |
+| `r3+log` | 1,104 / 32 | $1.02 |
+
+**The choice (half A, AUC; M9 0.6526):**
+
+| Prompt | LLM order alone | Best fusion (w) |
+|---|---|---|
+| r3 | 0.6539 | 0.6572 (0.6) |
+| `c0` | 0.6476 | 0.6533 (0.4) |
+| `c0+log` (step-2 reference) | 0.6546 | 0.6579 (0.6) |
+| `c0+ent+abs+log` | 0.6507 | 0.6548 (0.4) |
+| **`r3+log`** | **0.6595** | **0.6618 (0.6)** |
+
+- **By §18's rule (LLM alone on half A),** `c0+ent+abs+log` is not kept (0.6507 < 0.6546).
+- **`r3+log` is the best prompt on half A so far.** It is the reference for step 3.
+
+**All 2,000, paired tests (LLM order alone):**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| `c0+ent+abs+log` − `c0+log` | −0.0008 (−0.0051 to +0.0036; p = 0.83) | −0.0007 (−0.0052 to +0.0037; p = 0.75) |
+| `r3+log` − r3 | **+0.0053** (−0.0003 to +0.0108; p = 0.025) | **+0.0074** (+0.0015 to +0.0133; p = 0.022) |
+| `r3+log` − `c0+log` | +0.0017 (−0.0030 to +0.0064; p = 0.41) | −0.0004 (−0.0052 to +0.0044; p = 0.69) |
+
+**Against M9 (all 2,000 for the order alone; half B for fusion):**
+
+| Prompt | AUC, all 2,000 | vs M9 (p) | Fusion on half B (w) | Fusion vs M9 AUC (CI; p) | Fusion vs M9 nDCG@10 (CI; p) |
+|---|---|---|---|---|---|
+| `c0+log` (§19) | 0.6641 | +0.0039 (p = 0.90) | 0.6754 (0.6) | +0.0076 (−0.0021 to +0.0173; p = 0.020) | +0.0076 (−0.0021 to +0.0172; p = 0.0090) |
+| `c0+ent+abs+log` | 0.6634 | +0.0031 (p = 0.65) | 0.6746 (0.4) | **+0.0068 (+0.0022 to +0.0113; p = 0.0013)** | **+0.0046 (−0.0019 to +0.0110; p = 0.0014)** |
+| `r3+log` | **0.6659** | +0.0056 (p = 0.28) | 0.6740 (0.6) | +0.0062 (−0.0034 to +0.0158; p = 0.067) | +0.0043 (−0.0050 to +0.0136; p = 0.071) |
+
+**By history group (AUC, against M9; p):**
+
+| Group | `r3+log` alone | `r3+log` fusion (half B) | `c0+ent+abs+log` alone | `c0+ent+abs+log` fusion (half B) |
+|---|---|---|---|---|
+| 0 | +0.0333 (p = 0.0020) | +0.0166 (p = 0.0044) | +0.0293 (p = 0.027) | +0.0089 (p = 0.027) |
+| 1–3 | +0.0103 (p = 0.48) | +0.0209 (p = 0.23) | +0.0018 (p = 0.93) | +0.0040 (p = 0.50) |
+| 4–10 | +0.0018 (p = 0.35) | +0.0004 (p = 0.33) | −0.0011 (p = 0.48) | +0.0116 (p = 0.015) |
+| >10 | −0.0229 (p = 0.0066) | −0.0115 (p = 0.22) | −0.0174 (p = 0.029) | +0.0025 (p = 0.27) |
+
+**Reading:**
+- **The in-week clicks help on a second prompt.** On r3, adding them gives +0.0053 AUC and +0.0074 nDCG@10 (p = 0.025 and 0.022), almost the same as on `c0` (+0.0054, +0.0095). The gain is again in group 0: +0.018 over r3 (p = 0.012).
+- **The cleanup did not hurt or help measurably.** `r3+log` vs `c0+log` is +0.0017 (p = 0.41). Half A prefers `r3+log`, so the step-3 prompts build on it.
+- **Entities and full abstracts add nothing once the clicks are there.** `c0+ent+abs+log` vs `c0+log` is −0.0008 (p = 0.83), at 27% more tokens.
+- **All three prompts with clicks fuse above M9 on half B; no prompt without them does:**
+  - +0.0076 (p = 0.020), +0.0068 (p = 0.0013, the interval +0.0022 to +0.0113 excludes 0) and +0.0062 (p = 0.067);
+  - every earlier fusion with M9 was −0.0019 to +0.0041 (§10–14, §19), and every control −0.0022 to +0.0005 (§20a).
+  - Three prompts sharing one input are not independent tests, but the sign is the same each time.
+- **Long histories are still the weakness.** The order alone is below M9 in group >10 for every prompt (`r3+log` −0.0229, p = 0.0066). Fusion reduces it, and the combined prompt's fusion is level there (+0.0025, p = 0.27).
+- **Still a val result, chosen among many settings** (see §19's caution). Under the decision of 2026-11-30, experiments continue on `val_llm`. One setting is frozen later, checked once on a fresh val sample, and then tested once on `dev_llm`.
+
+**Cost of §19–20:** $3.90 (step 0–1) + $2.30 (step 2) + about $0.03 (step-2 pilots) = about $6.2; the control made no API calls.
+
+**Next (step 3, on `r3+log`, one at a time, chosen on half A):**
+1. a longer history or a category profile, aimed at group >10;
+2. a 0–10 score per candidate;
+3. Nov 13 examples;
+4. the time and day of the impression;
+5. M9's order, unshuffled.
+
+The in-week clicks for empty-history readers on `val_new` (with M1 as the base) is a separate run.
+
+## 21. Input ladder, step 3a: a longer history or a topic profile (2026-11-30)
+
+**Question:** in group >10 the LLM order is still below M9 (§20b; `r3+log` −0.0229, p = 0.0066). The prompt shows only the last 20 history titles. Does showing more of the history close the gap?
+
+**Runs, both on `r3+log`:**
+- **`r3+log+h50`:** the last 50 history articles instead of the last 20.
+- **`r3+log+prof`:** the last 20, plus one line with the 10 most frequent category / subcategory pairs of the whole history, with counts (for example "news / newsus 14; autos / autosenthusiasts 7; …").
+- **Which prompts change:** both options take effect only when the history is longer than the number shown. So only the 367 impressions with more than 20 history articles get a different prompt, all in group >10; 153 of them have more than 50. The other 1,633 prompts are the `r3+log` prompts. This was checked: their prompt token counts are equal.
+- **Code:**
+  - `prompt_parts` accepts `h50` and `prof` on `r3+log`;
+  - `needed_articles` now loads the whole history;
+  - the r3 and `r3+log` prompts are byte-identical to before (checked on the two `show` impressions).
+- **Setting:** as §19. All 4,000 answers ok; 20-impression pilots first.
+- **Files:**
+  - logs `run_`, `report_` and `fusion_mimo_ladder_<p>_k10.log`, `ladder_step3_compare.log` and `ladder_step3_noise.log`;
+  - tests `ladder_compare_<a>_vs_r3+log[_halfB]_<metric>.csv`.
+
+| Prompt | Tokens in / out | Cost per 2,000 |
+|---|---|---|
+| `r3+log` (§20b) | 1,104 / 32 | $1.02 |
+| `r3+log+h50` | 1,189 / 32 | $1.09 |
+| `r3+log+prof` | 1,126 / 32 | $1.03 |
+
+**The choice (half A, AUC; M9 0.6526):**
+
+| Prompt | LLM order alone | Best fusion (w) |
+|---|---|---|
+| `r3+log` (reference) | 0.6595 | 0.6618 (0.6) |
+| `r3+log+h50` | 0.6599 | 0.6623 (0.7) |
+| `r3+log+prof` | 0.6596 | 0.6621 (0.6) |
+
+**All 2,000 and half B, against `r3+log`:**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| `r3+log+h50` − `r3+log`, order alone, all 2,000 | −0.0001 (−0.0032 to +0.0030; p = 0.75) | −0.0008 (−0.0043 to +0.0028; p = 0.93) |
+| `r3+log+prof` − `r3+log`, order alone, all 2,000 | +0.0008 (−0.0017 to +0.0034; p = 0.62) | +0.0007 (−0.0021 to +0.0035; p = 0.71) |
+| `r3+log+h50` − `r3+log`, fusion, half B | −0.0005 (−0.0055 to +0.0046; p = 0.45) | +0.0026 (−0.0036 to +0.0087; p = 0.49) |
+| `r3+log+prof` − `r3+log`, fusion, half B | +0.0010 (−0.0024 to +0.0045; p = 0.73) | +0.0001 (−0.0039 to +0.0040; p = 0.97) |
+
+**Only the 367 impressions whose prompt changed (LLM order alone):**
+
+| Comparison | AUC | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|---|
+| `r3+log+h50` − `r3+log` | 0.7149 vs 0.7132 | +0.0017 (−0.0079 to +0.0112; p = 0.53) | +0.0006 (−0.0109 to +0.0122; p = 0.52) |
+| `r3+log+prof` − `r3+log` | 0.7110 vs 0.7132 | −0.0022 (−0.0128 to +0.0083; p = 0.69) | −0.0023 (−0.0129 to +0.0082; p = 0.68) |
+| `r3+log+h50` − M9 | 0.7149 vs 0.7308 | −0.0159 (−0.0341 to +0.0022; p = 0.41) | −0.0211 (−0.0430 to +0.0008; p = 0.051) |
+| `r3+log+prof` − M9 | 0.7110 vs 0.7308 | −0.0198 (−0.0360 to −0.0037; p = 0.042) | −0.0241 (−0.0449 to −0.0033; p = 0.013) |
+
+**Against M9:**
+- **The order alone, all 2,000:** `r3+log+h50` 0.6658 (+0.0056, p = 0.16) and `r3+log+prof` 0.6667 (+0.0065, p = 0.41).
+- **In group >10:** −0.0207 (p = 0.046) and −0.0248 (p = 0.00097), against −0.0229 for `r3+log`.
+- **Fusion on half B:** 0.6735 (w = 0.7; +0.0057, p = 0.068) and 0.6750 (w = 0.6; +0.0072, p = 0.070), against 0.6740 for `r3+log`.
+
+**Run-to-run noise (a by-product).** On the 1,633 impressions with an unchanged prompt, the new runs repeat `r3+log` with the same prompt and the same shown order:
+
+| Repeat of the same prompt | Identical full order | AUC diff (CI; p) | Impressions whose AUC differs |
+|---|---|---|---|
+| `h50` run vs `r3+log` run | 476 of 1,633 (29.1%) | −0.0005 (−0.0036 to +0.0027; p = 0.95) | 20.5% |
+| `prof` run vs `r3+log` run | 850 of 1,633 (52.1%) | +0.0015 (−0.0006 to +0.0036; p = 0.30) | 12.5% |
+
+- **The top item** is the same in 1,450 (`h50`) and 1,538 (`prof`) of the 1,633. All three runs agree on the full order in 369.
+- **The cause:** the model is not deterministic through the API with these settings. The mean AUC moves by up to 0.0015 between repeats, with a CI of about ±0.003.
+
+**Reading:**
+- **Neither a longer history nor a topic profile helps.**
+  - On the 367 impressions where the prompt changed, the differences against `r3+log` are +0.0017 and −0.0022 AUC (p = 0.53 and 0.69). That is the same size as the repeat noise.
+  - Group >10 stays about 0.02 AUC below M9.
+- **So the gap in long histories is not about how much history the prompt shows.** The LLM sees 50 titles, or a summary of all of them, and still ranks below M9. M9 learns from the whole history and from click data across all users; one read of the titles does not match that.
+- **The §18 rule taken literally keeps both** (0.6599 and 0.6596 > 0.6595). But the margins, 0.0004 and 0.0001, are far below the run-to-run noise above. They are treated as ties, and the reference stays `r3+log`, which is the cheapest of the three.
+  - **For the rest of step 3,** an input counts as better only if its half-A gain is larger than this noise. This rule is set now, before steps 3b–3e are run.
+- **The noise also bears on earlier comparisons.**
+  - Differences between prompts of about 0.002 AUC or less (§19–21) are within repeat noise.
+  - The in-week-click gains (+0.0053 and +0.0054 AUC, p = 0.025 for r3) are about three times the largest repeat difference. The control comparison (§20a, +0.007 to +0.010) is larger still.
+  - For the pre-registration, the frozen setting should be run more than once, or the test should state that it is one draw.
+
+**Cost of step 3a:** $1.09 + $1.03 = $2.12, plus the pilots.
+
+**Next (step 3, still on `r3+log`):**
+1. a 0–10 score per candidate;
+2. Nov 13 examples;
+3. the time and day of the impression;
+4. M9's order, unshuffled.
+
+## 22. Input ladder, step 3b: a 0–10 score per candidate (2026-11-30)
+
+**Question:** the LLM currently returns only an order, so fusion gives it the same weight on every impression. Would scores let it signal confidence (one clear favourite vs a guess), and would scores alone rank better?
+
+**Format:**
+- **The first format failed in the pilot.** It was `+score`: the ranking plus a separate `"scores"` list in candidate order. The model wrote the scores in its ranking order instead (8, 7, 6, 5, …), so they did not line up with the candidates. The correlation with the ranking was 0.358, from `pilot_ladder_step3b_r3+log+score.log`. That format is kept in the code only so the pilot cache can be reproduced.
+- **The format used is `+sc`.** The ranking is a list of `{"candidate", "score"}` pairs, most likely first, with a whole-number score from 0 to 10.
+  - The prompt says scores do not increase down the list, and to give the same score to candidates the model cannot tell apart.
+  - The JSON schema enforces the pairs.
+  - The rest of the prompt is `r3+log`; the r3 and `r3+log` prompts are byte-identical to before.
+
+**Scoring two ways from the same 2,000 answers:**
+- **Ranking** (`llm_r3+log+sc_k10_mimo-v2.6-pro`): as every earlier prompt.
+- **Scores** (`LLM_RERANK_SIGNAL=scores`, suffix `_sc`): candidates sorted by score, with ties in M9's order. In fusion, tied scores share their mean rank, so M9 decides between them.
+
+**Setting:** as §19. All 2,000 answers ok.
+- The scores never increase down the ranking.
+- On average 6.64 distinct values per impression; all equal in 0.1%.
+- Correlation with the ranking 0.989.
+- Tokens in / out 1,167 / 145 (the model pretty-prints the JSON).
+- $1.27 per 2,000 (with the `+sc` pilot), plus $0.01 for the `+score` pilot.
+
+**Files:**
+- logs `report_`, `fusion_mimo_ladder_r3+log+sc[_sc]_k10.log` and `ladder_step3b_compare.log`;
+- tests `ladder_compare_r3+log+sc[-scores]_vs_<b>[_halfB]_<metric>.csv`.
+
+**The choice (half A, AUC; M9 0.6526):**
+
+| Prompt / signal | LLM alone | Best fusion (w) |
+|---|---|---|
+| `r3+log` (reference) | 0.6595 | 0.6618 (0.6) |
+| `r3+log+sc`, ranking | 0.6620 | 0.6640 (0.7) |
+| `r3+log+sc`, scores | 0.6626 | 0.6646 (0.7) |
+
+**All 2,000 and half B:**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| ranking − `r3+log`, alone, all 2,000 | −0.0013 (−0.0052 to +0.0027; p = 0.83) | +0.0012 (−0.0025 to +0.0049; p = 0.78) |
+| scores − `r3+log`, alone, all 2,000 | −0.0000 (−0.0041 to +0.0040; p = 0.26) | +0.0026 (−0.0011 to +0.0062; p = 0.19) |
+| ranking − `r3+log`, fusion, half B | −0.0047 (−0.0111 to +0.0017; p = 0.90) | +0.0011 (−0.0051 to +0.0072; p = 0.80) |
+| scores − `r3+log`, fusion, half B | −0.0036 (−0.0101 to +0.0029; p = 0.72) | +0.0021 (−0.0041 to +0.0082; p = 0.48) |
+| **scores − ranking (same answers), alone, all 2,000** | **+0.0012 (+0.0000 to +0.0024; p = 0.0067)** | **+0.0014 (+0.0005 to +0.0022; p = 0.0013)** |
+| scores − ranking (same answers), fusion, half B | +0.0012 (−0.0005 to +0.0028; p = 0.27) | +0.0010 (−0.0010 to +0.0029; p = 0.46) |
+
+**Against M9:**
+
+| | Alone, all 2,000 (p) | Group >10, alone (p) | Fusion, half B (w; p) |
+|---|---|---|---|
+| `r3+log` (§20b) | 0.6659 (+0.0056; p = 0.28) | −0.0229 (p = 0.0066) | 0.6740 (0.6; +0.0062, p = 0.067) |
+| ranking | 0.6646 (+0.0044; p = 0.21) | −0.0240 (p = 0.0027) | 0.6693 (0.7; +0.0015, p = 0.17) |
+| scores | 0.6658 (+0.0056; p = 0.17) | −0.0222 (p = 0.0062) | 0.6704 (0.7; +0.0026, p = 0.10) |
+
+**Do the scores carry confidence?** (descriptive, no tests; `ladder_step3b_compare.log`)
+- **The scores are a countdown more than a judgment.**
+  - The top score is 8 in 53.6% of impressions, and 7–9 in 85.8%.
+  - The gap between the first and second score is 1 in 70.6% and 0 in 5.2%.
+- **They do not flag the weak group.**
+  - Group >10, where the LLM is furthest below M9, has the highest mean top score (7.99, against 7.10–7.64 in the other groups).
+  - Its gaps are about as large as elsewhere (mean 1.20, against 1.26–1.37).
+- **A larger gap goes with a better LLM, but weakly.** Over all impressions, LLM minus M9 is:
+
+  | Gap | n | LLM minus M9 |
+  |---|---|---|
+  | 0 | 103 | +0.0147 |
+  | 1 | 1,413 | −0.0028 |
+  | 2 | 372 | +0.0172 |
+  | 3 or more | 61 | +0.0768 |
+
+  - In group >10 it is −0.0323 at gap 1 (n = 350) and −0.0042 at gap 2 (n = 89).
+  - The cells are small and the pattern is not regular across groups.
+
+**Reading:**
+- **Not kept.** Half A favours `+sc` (+0.0025 for the ranking, +0.0031 for the scores), but neither gain holds:
+  - on all 2,000 the differences against `r3+log` are −0.0013 and −0.0000;
+  - on half B the fusions are 0.0047 and 0.0036 below `r3+log`'s.
+- **The half-A gain is itself a sign of noise.** The `+sc` ranking differs from `r3+log` only in the answer format, yet it moved half A by +0.0025. Half-A differences of this size can come from a new run alone, so the §21 rule (beat the reference by more than the noise) should be read with that in mind. The reference stays `r3+log`.
+- **Scores beat the ranking from the same answers, by a little.** +0.0012 AUC and +0.0014 nDCG@10 (p = 0.0067 and 0.0013). This comparison is free of run noise, because both come from the same answers. The gain comes from ties, where M9 decides; it is too small to matter on its own.
+- **The hoped-for confidence signal is mostly not there.** The model gives about the same top score and gap everywhere, including where it is weakest. Score-weighted fusion does no better than rank fusion on half B (+0.0012, p = 0.27).
+
+**Cost of step 3b:** $1.27 + $0.01 = $1.28. Steps 0–3b together: about $9.6 (§19–20 about $6.2, §21 $2.12, §22 $1.28, plus pilots).
+
+**Next (step 3, still on `r3+log`):**
+1. Nov 13 examples;
+2. the time and day of the impression;
+3. M9's order, unshuffled.
+
+## 23. Input ladder, step 3e: M9's order shown, unshuffled (2026-12-01)
+
+**Question:** the LLM is below M9 in group >10, where M9 is strongest. Every earlier prompt shows the 10 candidates in a shuffled order, so the LLM never learns what M9 thinks. If it sees M9's order and is told so, does it defer to M9 where M9 is strong and change the order only where it has a reason?
+
+**Prompt `+m9o`:**
+- The candidates are listed in M9's order (its first choice first), not shuffled.
+- The candidate header reads "Candidates, in the order the site's current recommender ranks them for this reader (its first choice first):".
+- The rest is `r3+log`.
+- The shuffle is still drawn, so the random generator's state is as before; the r3 and `r3+log` prompts are byte-identical to before.
+
+**Setting:** as §19.
+- All 2,000 answers ok, after one retry of 7 impressions that failed with a server error (502) in the first run.
+- Tokens in / out 1,124 / 32; 2.86 s per call; $1.03 per 2,000.
+
+**Files:**
+- logs `run_mimo_ladder_r3+log+m9o_k10[_retry].log`, `report_` and `fusion_mimo_ladder_r3+log+m9o_k10.log`, `ladder_step3e_compare.log`, `ladder_step3e_halfB_alone.log`;
+- tests `ladder_compare_r3+log+m9o_vs_r3+log[_halfB|_halfB_alone]_<metric>.csv`.
+
+**The choice (half A, AUC; M9 0.6526):**
+
+| Prompt | LLM alone | Best fusion (w) |
+|---|---|---|
+| `r3+log` (reference) | 0.6595 | 0.6618 (0.6) |
+| `r3+log+m9o` | 0.6667 | 0.6670 (0.7) |
+
+**Against `r3+log`, outside half A:**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| alone, all 2,000 | +0.0026 (−0.0024 to +0.0077; p = 0.35) | +0.0040 (−0.0015 to +0.0095; p = 0.11) |
+| alone, half B | −0.0019 (−0.0080 to +0.0042; p = 0.92) | −0.0010 (−0.0090 to +0.0070; p = 0.89) |
+| fusion, half B | −0.0044 (−0.0107 to +0.0018; p = 0.27) | −0.0021 (−0.0095 to +0.0054; p = 0.55) |
+
+By group, alone, all 2,000 (AUC, `+m9o` minus `r3+log`): 0 −0.0095 (p = 0.37), 1–3 +0.0037 (p = 0.42), 4–10 +0.0097 (p = 0.33), >10 +0.0066 (p = 0.41).
+
+**Against M9:**
+
+| | Alone, all 2,000 (p) | Group 0, alone (p) | Group >10, alone (p) | Fusion, half B (w; p) |
+|---|---|---|---|---|
+| `r3+log` (§20b) | 0.6659 (+0.0056; p = 0.28) | – | −0.0229 (p = 0.0066) | 0.6740 (0.6; +0.0062, p = 0.067) |
+| `r3+log+m9o` | 0.6685 (+0.0083; p = 0.14) | +0.0238 (p = 0.0059) | −0.0162 (p = 0.0078) | 0.6696 (0.7; +0.0018, p = 0.53) |
+
+**Does the LLM follow M9 more?** (descriptive, `ladder_step3e_compare.log`; ranks among the 10 shown)
+
+| | First pick = M9's first | Mean Kendall tau with M9 | Identical order | M9 rank of the LLM's first pick |
+|---|---|---|---|---|
+| `r3+log` (shuffled) | 0.378 | 0.305 | 0.052 | 3.26 |
+| `r3+log+m9o` | 0.436 | 0.428 | 0.056 | 2.71 |
+
+By group, the mean tau rises from 0.233 to 0.346 (group 0), 0.311 to 0.421 (1–3), 0.353 to 0.481 (4–10) and 0.325 to 0.465 (>10).
+
+**Reading:**
+- **The model does not copy M9.** It keeps M9's exact order in 5.6% of impressions and M9's first choice first in 43.6%. Seeing M9's order moves it towards M9 by about the same amount in every group (tau +0.11 to +0.14). It does not defer more where M9 is strongest.
+- **Group >10 narrows a little but stays below M9.** −0.0162 (p = 0.0078), against −0.0229 for `r3+log`; the change against `r3+log` there is +0.0066 (p = 0.41), not significant. Group 0, where M9 is weakest, loses −0.0095 against `r3+log` (p = 0.37), so the hint costs a little where the LLM was most useful.
+- **The half-A gain does not hold.** Half A gives +0.0072 over `r3+log`, about three times the run-to-run noise of §21. So `+m9o` passes the letter of the §21 rule. But:
+  - on all 2,000 the gain is +0.0026 (p = 0.35);
+  - on half B it is −0.0019 alone and −0.0044 in fusion;
+  - its fusion on half B is no longer above M9 (+0.0018, p = 0.53; `r3+log` +0.0062, p = 0.067).
+- **What this says about the keep rule.** The §21 rule only covers run noise on the same impressions. Half A and half B are different impressions, and on 1,000 impressions a paired AUC difference has a CI of about ±0.006 (the half-B rows above). So half A alone cannot separate two prompts that differ by less than about 0.006. This is the second step in a row (after §22) where a half-A gain was gone on half B.
+- **Recommendation: not kept; the reference stays `r3+log`.** Whether to keep it, and whether to change the keep rule for the rest of step 3, is the user's decision (see below).
+
+**Cost of step 3e:** $1.03 (the pilot included; the 7 failed calls cost nothing). Steps 0–3e together: about $10.6.
+
+**Decision (user, 2026-12-01): the keep rule from step 3c on.**
+- **Choice:** an input is kept if the LLM order alone beats `r3+log` on all 2,000 `val_llm` impressions in AUC, with a paired Wilcoxon p below 0.05.
+- **Report:** as before, by history group, and fusion with M9 on half B (the weight still chosen on half A).
+- **Held-out check:** half B was used for choosing in this rule, so it is no longer untouched for the input choice. The fresh val sample before the freeze (§18) is the held-out check for whatever prompt is frozen.
+- **Not applied backwards:** steps 0–3e keep their recorded decisions. Under this rule none of the step-3 inputs would have been kept either (3a: −0.0001 and +0.0008; 3b: −0.0013; 3e: +0.0026, p = 0.35).
+
+**Next (step 3, still on `r3+log`):**
+1. Nov 13 examples;
+2. the time and day of the impression.
+
+## 24. Input ladder, step 3c: four Nov 13 impressions as examples (2026-12-01)
+
+**Question:** the prompt describes the task but never shows what a click looks like on this site. Do a few real impressions of other readers, with the article each one clicked, help the LLM rank?
+
+**Prompt `+ex`:**
+- Before the reader, the prompt shows four real Nov 13 impressions of other readers as examples, the same four in every prompt.
+- **Selection** (`example_rows`, seed 42): one impression per history group (0, 1–3, 4–10, >10), among Nov 13 impressions with exactly 10 candidates and exactly one click, from users who are not in `val_llm`. Nov 13 is a training day, so nothing from Nov 14 is shown.
+- **Each example** is in the `r3+log` format: the history (at most 10 articles) and the in-week clicks before it (at most 10), then its 10 candidates in a shuffled order (seed 42 + impression id) with title, category, first sentence and click counts, then "Clicked: [n]".
+- The rest is `r3+log`; the r3 and `r3+log` prompts are byte-identical to before.
+
+**Setting:** as §19, judged by the §23 rule (all 2,000 against `r3+log`, paired test).
+- All 2,000 answers ok.
+- Tokens in / out 5,241 / 32 (the examples add about 4,100 tokens); 2.67 s per call; $4.62 per 2,000, the pilot included.
+
+**Files:**
+- logs `pilot_ladder_step3c_r3+log+ex.log`, `run_`, `report_` and `fusion_mimo_ladder_r3+log+ex_k10.log`, `ladder_step3c_compare.log`;
+- tests `ladder_compare_r3+log+ex_vs_r3+log[_halfB|_halfB_alone]_<metric>.csv`.
+
+**Against `r3+log` (the keep rule):**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| **alone, all 2,000** | **−0.0035 (−0.0086 to +0.0015; p = 0.56)** | −0.0023 (−0.0074 to +0.0029; p = 0.36) |
+| alone, half B | −0.0057 (−0.0132 to +0.0018; p = 0.54) | −0.0057 (−0.0135 to +0.0021; p = 0.14) |
+| fusion, half B | −0.0065 (−0.0141 to +0.0011; p = 0.50) | −0.0042 (−0.0119 to +0.0035; p = 0.15) |
+
+By group, alone, all 2,000 (AUC): 0 −0.0119 (p = 0.47), 1–3 −0.0003 (p = 0.97), 4–10 −0.0030 (p = 0.90), >10 +0.0010 (p = 0.76).
+
+Half A, for the record: alone 0.6581 (`r3+log` 0.6595), best fusion 0.6602 at w = 0.7 (`r3+log` 0.6618 at 0.6).
+
+**Against M9:**
+
+| | Alone, all 2,000 (p) | Group 0, alone (p) | Group >10, alone (p) | Fusion, half B (w; p) |
+|---|---|---|---|---|
+| `r3+log` (§20b) | 0.6659 (+0.0056; p = 0.28) | – | −0.0229 (p = 0.0066) | 0.6740 (0.6; +0.0062, p = 0.067) |
+| `r3+log+ex` | 0.6623 (+0.0021; p = 0.36) | +0.0214 (p = 0.0075) | −0.0218 (p = 0.0087) | 0.6675 (0.7; −0.0003, p = 0.24) |
+
+**Does the model copy the examples?** (descriptive, `ladder_step3c_compare.log`)
+- The four examples have 30 distinct candidate articles: 3 clicked and 27 shown but not clicked. Of the 17,922 candidate slots the LLM ranks, 122 are one of these articles (0.7%), so copying cannot explain the result.
+- Where they appear, the model moves them up a little, both the clicked ones (mean rank 5.67 to 3.67, 3 slots) and the ones not clicked (4.63 to 4.26 over 119 slots; paired over 114 impressions, −0.37). Merely appearing in the prompt seems to make an article look more likely; whether it was clicked plays no visible part.
+
+**Reading:**
+- **Not kept.** The examples make the LLM slightly worse than `r3+log` on every overall measure (all 2,000 −0.0035, half B −0.0057, fusion −0.0065), none of it significant. The fusion on half B falls back to M9's level (−0.0003).
+- **The loss is in readers with no history** (−0.0119 against `r3+log`), the group where the LLM was most useful; the long-history gap to M9 is unchanged (−0.0218).
+- **Four examples are a very thin signal.** Each shows one click among 10 articles, so the model can learn little about this site's readers from them. They take about 80% of the prompt, which may dilute the reader's own history and clicks.
+- **The most expensive input so far** ($4.62 per 2,000, against $1.02 for `r3+log`) and the only one that pushed every measure below the reference.
+
+**Cost of step 3c:** $4.62. Steps 0–3e together: about $15.2.
+
+**Next (step 3, still on `r3+log`):** the time and day of the impression (step 3d), the last item of step 3.
+
+## 25. Input ladder, step 3d: the time and day of the impression; step 3 closed (2026-12-01)
+
+**Question:** news interest changes over the day (morning headlines, evening entertainment). Does the LLM rank better if it knows when the reader is on the site?
+
+**Prompt `+td`:**
+- A first line gives the weekday, date and clock time of the impression from the MIND log, for example "The reader is on the site on Thursday, November 14, at 06:59 (24-hour clock)."
+- The log does not give a time zone, so the prompt gives none.
+- On `val_llm` every impression is on Thursday, Nov 14, so only the hour varies. The hours cover the whole day, with most impressions between 08:00 and 15:00.
+- The rest is `r3+log`; the r3 and `r3+log` prompts are byte-identical to before.
+
+**Setting:** as §19, judged by the §23 rule. All 2,000 answers ok. Tokens in / out 1,131 / 32; 2.72 s per call; $1.04 per 2,000, the pilot included.
+
+**Files:**
+- logs `pilot_ladder_step3d_r3+log+td.log`, `run_`, `report_` and `fusion_mimo_ladder_r3+log+td_k10.log`, `ladder_step3d_compare.log`;
+- tests `ladder_compare_r3+log+td_vs_r3+log[_halfB|_halfB_alone]_<metric>.csv`.
+
+**Against `r3+log` (the keep rule):**
+
+| Comparison | AUC diff (CI; p) | nDCG@10 diff (CI; p) |
+|---|---|---|
+| **alone, all 2,000** | **−0.0000 (−0.0037 to +0.0036; p = 0.39)** | −0.0013 (−0.0054 to +0.0027; p = 0.18) |
+| alone, half B | +0.0006 (−0.0038 to +0.0050; p = 0.40) | −0.0008 (−0.0065 to +0.0050; p = 0.32) |
+| fusion, half B | +0.0009 (−0.0043 to +0.0061; p = 0.80) | +0.0019 (−0.0043 to +0.0080; p = 0.96) |
+
+- **By group** (alone, all 2,000, AUC): 0 −0.0009, 1–3 +0.0035, 4–10 −0.0011, >10 −0.0017; no p below 0.4.
+- **The one line changes the answers less than any earlier input.** The LLM order is better than `r3+log`'s in 13.0% of impressions and worse in 14.0%; for `+ex` and `+m9o` it was 18–21% each way.
+- **Half A, for the record:** alone 0.6589 (`r3+log` 0.6595), best fusion 0.6611 at w = 0.7 (`r3+log` 0.6618 at 0.6).
+
+**Against M9:**
+- Alone, all 2,000: 0.6658 (+0.0056, p = 0.49).
+- Group 0: +0.0324 (p = 0.0060). Group >10: −0.0245 (p = 0.0033).
+- Fusion on half B: 0.6749 (w = 0.7; +0.0071, p = 0.14), close to `r3+log`'s +0.0062.
+
+**By the hour of the impression** (descriptive, `ladder_step3d_compare.log`; AUC, `+td` minus `r3+log`):
+
+| Hours | n | `+td` minus `r3+log` | `+td` minus M9 |
+|---|---|---|---|
+| 00–05 | 217 | −0.0078 | +0.0037 |
+| 06–11 | 879 | −0.0043 | −0.0022 |
+| 12–17 | 703 | +0.0055 | +0.0075 |
+| 18–23 | 201 | +0.0075 | +0.0352 |
+
+The night and evening cells are small, and the sign changes over the day without a clear reason. Not a finding.
+
+**Reading:**
+- **Not kept.** Knowing the time does not change the ranking in any measurable way (−0.0000 on all 2,000).
+- **One day only.** A weekday effect cannot be seen on a single Thursday; dev (Friday, Nov 15) would not show one either. If time matters, it would have to come from the hour, and the model does not use it.
+
+**Cost of step 3d:** $1.04. Steps 0–3 together: about $16.2.
+
+### Step 3 in one table (each input added to `r3+log`, LLM order alone, all 2,000; AUC)
+
+| Step | Input | vs `r3+log` (p) | Kept |
+|---|---|---|---|
+| 3a | last 50 history articles (`+h50`) | −0.0001 (0.75) | no |
+| 3a | topic profile of the whole history (`+prof`) | +0.0008 (0.62) | no |
+| 3b | 0–10 score per candidate (`+sc`), ranking / scores | −0.0013 (0.83) / −0.0000 (0.26) | no |
+| 3c | four Nov 13 impressions as examples (`+ex`) | −0.0035 (0.56) | no |
+| 3d | time and day of the impression (`+td`) | −0.0000 (0.39) | no |
+| 3e | M9's order, unshuffled (`+m9o`) | +0.0026 (0.35) | no |
+
+**Step 3 closed. `r3+log` stays the prompt.** Of all inputs tried in §19–25, only the reader's in-week clicks moved the results. Long histories (group >10) stay about 0.02 below M9 whatever is added.
+
+**Next (outside the ladder, before the freeze; §18):**
+1. A stronger learned control: M9 retrained with in-week-click features. Is the clicks' gain the LLM's or the data's?
+2. A fresh val sample to check `r3+log` and its fusion.
+3. The LLM pre-registration: repeated runs or "one draw"; then one `dev_llm` run.

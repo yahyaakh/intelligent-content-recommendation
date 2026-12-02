@@ -6,7 +6,8 @@ the same way.
     Validation   train impressions of Nov 14 ("val"); models are trained on Nov 9-13
     Final test   the MIND dev set (Nov 15, "dev"), pre-registered, run once per method
     Groups       history length 0 / 1-3 / 4-10 / >10 clicks (real new users)
-    LLM samples  fixed, stratified by history group: val_llm (500 per group), dev_llm (2,500 per group)
+    LLM samples  fixed, stratified by history group: val_llm (500 per group), dev_llm (2,500 per group);
+                 val_new: 2,000 evaluable val impressions with an empty history (doc 22 section 15)
 
 Use from a model script:
 
@@ -18,6 +19,7 @@ Use from a model script:
 
 Command line (repository root):
     python news/news_protocol.py samples                 build and save the two LLM samples (once)
+    python news/news_protocol.py newsample               build and save val_new (once)
     python news/news_protocol.py groups dev              every saved run of a split, by history group
     python news/news_protocol.py compare dev A B [AUC]   paired test of run A against run B, overall and by group
     python news/news_protocol.py facts                   group sizes of val and dev
@@ -36,6 +38,7 @@ PROTOCOL = me.ROOT / "output" / "news" / "protocol"
 GROUPS = ("0", "1-3", "4-10", ">10")
 SAMPLE_SEED = 42
 SAMPLE_SIZES = {"val_llm": ("val", 500), "dev_llm": ("dev", 2_500)}     # name -> (source split, per group)
+NEW_SAMPLES = {"val_new": ("val", 2_000)}                                # name -> (source split, size), history 0
 
 
 # ---------------------------------------------------------------------------------------------------- groups
@@ -113,9 +116,33 @@ def build_samples():
               .reindex(GROUPS).to_string(float_format="%.1f"))
 
 
+def build_new_samples():
+    """Draw the empty-history samples once (doc 22 section 15): evaluable impressions of group 0, seed 42."""
+    PROTOCOL.mkdir(parents=True, exist_ok=True)
+    for name, (source, size) in NEW_SAMPLES.items():
+        path = PROTOCOL / f"sample_{name}.csv"
+        if path.exists():
+            print(f"{path.relative_to(me.ROOT)} exists; delete it by hand to draw again")
+            continue
+        data = load_split(source)
+        hist = np.diff(data.history_offsets)
+        pool = np.flatnonzero(_evaluable(data) & (hist == 0))
+        chosen = np.sort(np.random.default_rng(SAMPLE_SEED).choice(pool, size, replace=False))
+        sample = pd.DataFrame({"impression_id": data.ids[chosen], "group": GROUPS[0],
+                               "n_candidates": data.sizes[chosen], "history_len": hist[chosen]})
+        sample.sort_values("impression_id").to_csv(path, index=False)
+        print(f"{name}: {len(sample):,} of {len(pool):,} empty-history impressions from {source} -> "
+              f"{path.relative_to(me.ROOT)}; candidates mean {sample.n_candidates.mean():.1f}, "
+              f"median {sample.n_candidates.median():.0f}")
+        old = PROTOCOL / "sample_val_llm.csv"
+        if source == "val" and old.exists():
+            overlap = np.isin(sample.impression_id, pd.read_csv(old)["impression_id"]).sum()
+            print(f"   overlap with val_llm: {overlap} impressions")
+
+
 def load_sample(name):
     """The sampled impressions as an Impressions object with split = name (results go to results/<name>/)."""
-    source = SAMPLE_SIZES[name][0]
+    source = {**SAMPLE_SIZES, **NEW_SAMPLES}[name][0]
     ids = pd.read_csv(PROTOCOL / f"sample_{name}.csv")["impression_id"].to_numpy()
     data = load_split(source)
     keep = np.isin(data.ids, ids)
@@ -172,6 +199,8 @@ def compare(split, a, b, metric="AUC"):
     rows = []
     for g in (*GROUPS, "all"):
         part = both if g == "all" else both[both["group"] == g]
+        if len(part) == 0:                                   # e.g. val_new has history group 0 only
+            continue
         d = (part[f"{metric}_a"] - part[f"{metric}_b"]).to_numpy()
         se = d.std(ddof=1) / np.sqrt(len(d))
         p = wilcoxon(d[d != 0]).pvalue if (d != 0).sum() > 0 else 1.0
@@ -202,6 +231,8 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode == "samples":
         build_samples()
+    elif mode == "newsample":
+        build_new_samples()
     elif mode == "groups":
         groups_table(sys.argv[2] if len(sys.argv) > 2 else "dev", *(sys.argv[3:4]))
     elif mode == "compare" and len(sys.argv) >= 5:
